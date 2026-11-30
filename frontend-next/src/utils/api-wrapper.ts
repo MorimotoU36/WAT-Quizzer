@@ -9,8 +9,7 @@ export const isMockMode = (): boolean => {
 // API関数のラッパー関数群
 export const getQuizAPI = async (params: any): Promise<ApiResult> => {
   if (isMockMode()) {
-    // ※モック時ではカテゴリ、正解率による出題は実装していない。 (TODO 直す？)
-    console.log('getQuizAPI'); // TODO これ消すとlocalhost時のIntegrateでブラウザが壊れる？
+    // ※モック時ではカテゴリ、正解率による出題は実装していない
     return mockAPI.mockGetQuizAPI(params);
   }
 
@@ -182,13 +181,40 @@ export const uploadImageOfQuizAPI = async (params: any): Promise<ApiResult> => {
   return originalUploadImageOfQuizAPI(params);
 };
 
-export const getSayingAPI = async (params: any): Promise<ApiResult> => {
+export const searchImageCandidatesOfQuizAPI = async (params: any): Promise<ApiResult> => {
   if (isMockMode()) {
-    return mockAPI.mockGetSayingAPI(params);
+    return mockAPI.mockSearchImageCandidatesOfQuizAPI(params);
   }
 
-  const { getSayingAPI: originalGetSayingAPI } = await import('quizzer-lib');
-  return originalGetSayingAPI(params);
+  const { searchImageCandidatesOfQuizAPI: originalSearchImageCandidatesOfQuizAPI } = await import('quizzer-lib');
+  return originalSearchImageCandidatesOfQuizAPI(params);
+};
+
+export const importImageOfQuizAPI = async (params: any): Promise<ApiResult> => {
+  if (isMockMode()) {
+    return mockAPI.mockImportImageOfQuizAPI(params);
+  }
+
+  const { importImageOfQuizAPI: originalImportImageOfQuizAPI } = await import('quizzer-lib');
+  return originalImportImageOfQuizAPI(params);
+};
+
+export const getRandomSayingAPI = async (): Promise<ApiResult> => {
+  if (isMockMode()) {
+    return mockAPI.mockGetRandomSayingAPI();
+  }
+
+  const { getRandomSayingAPI: originalGetRandomSayingAPI } = await import('quizzer-lib');
+  return originalGetRandomSayingAPI();
+};
+
+export const getSayingByIdAPI = async (params: any): Promise<ApiResult> => {
+  if (isMockMode()) {
+    return mockAPI.mockGetSayingByIdAPI(params);
+  }
+
+  const { getSayingByIdAPI: originalGetSayingByIdAPI } = await import('quizzer-lib');
+  return originalGetSayingByIdAPI(params);
 };
 
 export const addSayingAPI = async (params: any): Promise<ApiResult> => {
@@ -470,13 +496,13 @@ export const submitExampleTestDataAPI = async (params: any): Promise<ApiResult> 
   return originalSubmitExampleTestDataAPI(params);
 };
 
-export const submitAssociationExampleAPI = async (params: any): Promise<ApiResult> => {
+export const changeExampleAssociationAPI = async (params: any): Promise<ApiResult> => {
   if (isMockMode()) {
-    return mockAPI.mockSubmitAssociationExampleAPI(params);
+    return mockAPI.mockChangeExampleAssociationAPI(params);
   }
 
-  const { submitAssociationExampleAPI: originalSubmitAssociationExampleAPI } = await import('quizzer-lib');
-  return originalSubmitAssociationExampleAPI(params);
+  const { changeExampleAssociationAPI: originalChangeExampleAssociationAPI } = await import('quizzer-lib');
+  return originalChangeExampleAssociationAPI(params);
 };
 
 export const addSynonymAPI = async (params: any): Promise<ApiResult> => {

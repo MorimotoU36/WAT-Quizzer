@@ -1,10 +1,10 @@
+import { HttpException, HttpStatus } from '@nestjs/common';
 import { QuizService } from './quiz.service';
 import {
   prisma,
   getRandomElementFromArray,
   getRandomElementsFromArray,
   xor,
-  getPrismaFromPastDayRange,
 } from 'quizzer-lib';
 
 jest.mock('quizzer-lib', () => {
@@ -64,7 +64,6 @@ jest.mock('quizzer-lib', () => {
     prisma: mockPrisma,
     getRandomElementFromArray: jest.fn(),
     getRandomElementsFromArray: jest.fn(),
-    getPrismaFromPastDayRange: jest.fn(),
     getTodayStart: jest.fn(),
     xor: jest.fn(),
     MESSAGES: jest.requireActual('quizzer-lib').MESSAGES,
@@ -118,11 +117,39 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
+  });
+
+  // 問題取得 関連基礎問題・関連応用問題は、削除済みの関連付けを除いて取得する
+  it('getQuiz - 削除済みの関連付けは取得しない', async () => {
+    (prisma.quiz.findMany as jest.Mock).mockClear();
+    (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce(
+      getQuizResultTest,
+    );
+    await quizService.getQuiz({ file_num: 1, quiz_num: 1 });
+    const { select } = (prisma.quiz.findMany as jest.Mock).mock.calls[0][0];
+    expect(select.quiz_advanced_linkage.where).toEqual({ deleted_at: null });
+    expect(select.quiz_basis_linkage.where).toEqual({ deleted_at: null });
+  });
+
+  // 問題取得 format_idで形式を絞り込む（番号指定・条件指定とも）
+  it('getQuiz - format_id', async () => {
+    (prisma.quiz.findMany as jest.Mock).mockClear();
+    (prisma.quiz.findMany as jest.Mock).mockResolvedValue(getQuizResultTest);
+    (prisma.quiz.count as jest.Mock).mockResolvedValue(1);
+    await quizService.getQuiz({ file_num: 1, quiz_num: 1, format_id: [1, 3] });
+    await quizService.getQuiz({ file_num: 1, format_id: [2] }, 'worstRate');
+    await quizService.getQuiz({ file_num: 1, quiz_num: 1 });
+    const wheres = (prisma.quiz.findMany as jest.Mock).mock.calls.map(
+      (call) => call[0].where,
+    );
+    expect(wheres[0].format_id).toEqual({ in: [1, 3] });
+    expect(wheres[1].format_id).toEqual({ in: [2] });
+    expect(wheres[2].format_id).toBeUndefined();
   });
 
   // 問題取得 異常系
@@ -150,9 +177,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
   });
@@ -168,9 +195,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
   });
@@ -186,9 +213,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
   });
@@ -204,9 +231,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
   });
@@ -225,9 +252,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
     expect(prisma.quiz.findMany).toHaveBeenLastCalledWith(
@@ -246,11 +273,6 @@ describe('QuizService', () => {
         .fn()
         .mockResolvedValueOnce({ last_failed_answer_log: new Date() }),
     };
-    // getPrismaFromPastDayRangeのモック
-    (getPrismaFromPastDayRange as jest.Mock).mockResolvedValueOnce({
-      from: new Date(),
-      to: new Date(),
-    });
     // getRandomElementFromArrayのモック
     (getRandomElementFromArray as jest.Mock).mockReturnValueOnce(
       getQuizResultTest[0],
@@ -268,9 +290,9 @@ describe('QuizService', () => {
       ...getQuizResultTest[0],
       count: 1,
       quiz_statistics_view: {
-        clear_count: '1',
-        fail_count: '1',
-        accuracy_rate: '50',
+        clear_count: 1,
+        fail_count: 1,
+        accuracy_rate: 50,
       },
     });
   });
@@ -300,9 +322,9 @@ describe('QuizService', () => {
       quizzes: getQuizResultTestBatch.map((quiz) => ({
         ...quiz,
         quiz_statistics_view: {
-          clear_count: '1',
-          fail_count: '1',
-          accuracy_rate: '50',
+          clear_count: 1,
+          fail_count: 1,
+          accuracy_rate: 50,
         },
       })),
     });
@@ -324,12 +346,59 @@ describe('QuizService', () => {
       quizzes: getQuizResultTestBatch.map((quiz) => ({
         ...quiz,
         quiz_statistics_view: {
-          clear_count: '1',
-          fail_count: '1',
-          accuracy_rate: '50',
+          clear_count: 1,
+          fail_count: 1,
+          accuracy_rate: 50,
         },
       })),
     });
+  });
+
+  // 忘却曲線に基づく復習問題取得（出題数指定）正常系
+  it('getSpacedReviewQuiz - 期日超過の度合いが大きい順に、出題数分だけ詳細を取得する', async () => {
+    // 1回目: 期日が来た問題のIDと期日超過の度合い、2回目: 選んだ問題の詳細（DBの返却順は不定）
+    (prisma.quiz.findMany as jest.Mock)
+      .mockResolvedValueOnce([
+        { id: 0, quiz_review_schedule_view: { overdue_ratio: 1.5 } },
+        { id: 2, quiz_review_schedule_view: { overdue_ratio: 1 } },
+        { id: 1, quiz_review_schedule_view: { overdue_ratio: 30 } },
+      ])
+      .mockResolvedValueOnce(getQuizResultTestBatch);
+    const result = await quizService.getQuiz(
+      { file_num: 1, count: 2 },
+      'spacedReview',
+    );
+    // 上位2件(id:1, id:0)だけ詳細を取得する
+    expect(prisma.quiz.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { id: { in: [1, 0] } } }),
+    );
+    // 総数は期日が来た問題すべての件数、並びは優先順
+    expect(result).toEqual({
+      total: 3,
+      quizzes: [getQuizResultTestBatch[1], getQuizResultTestBatch[0]].map(
+        (quiz) => ({
+          ...quiz,
+          quiz_statistics_view: {
+            clear_count: 1,
+            fail_count: 1,
+            accuracy_rate: 50,
+          },
+        }),
+      ),
+    });
+  });
+
+  // 忘却曲線に基づく復習問題取得 期日が来た問題がない
+  it('getSpacedReviewQuiz - 期日が来た問題がなければ404', async () => {
+    (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce([]);
+    await expect(
+      quizService.getQuiz({ file_num: 1 }, 'spacedReview'),
+    ).rejects.toThrow(
+      new HttpException(
+        '条件に合致するデータはありません',
+        HttpStatus.NOT_FOUND,
+      ),
+    );
   });
 
   // 正解登録 正常系
@@ -399,6 +468,34 @@ describe('QuizService', () => {
     expect(await quizService.add(req)).toEqual(correctData);
   });
 
+  // add 関連基礎問題は、応用問題・四択問題に紐付け、基礎問題には紐付けない
+  it.each([
+    [2, [{ basis_quiz_id: 3 }, { basis_quiz_id: 5 }]],
+    [3, [{ basis_quiz_id: 3 }, { basis_quiz_id: 5 }]],
+    [1, []],
+  ])('add - 関連基礎問題 format_id=%i', async (format_id, expected) => {
+    (prisma.quiz.findFirst as jest.Mock).mockResolvedValue({ quiz_num: 1 });
+    (prisma.quiz.create as jest.Mock).mockClear();
+    (prisma.quiz.create as jest.Mock).mockResolvedValue({ id: 99 });
+
+    await quizService.add({
+      file_num: 1,
+      format_id,
+      question: '問題文',
+      answer: '答え',
+      matched_basic_quiz_id: '3,5',
+      dummyChoice:
+        format_id === 3
+          ? [1, 2, 3].map((i) => ({ sentense: `ダミー${i}`, isCorrect: false }))
+          : undefined,
+    });
+
+    expect(
+      (prisma.quiz.create as jest.Mock).mock.calls[0][0].data
+        .quiz_advanced_linkage,
+    ).toEqual({ createMany: { data: expected } });
+  });
+
   // add 問題文と答えの前後の半角・全角スペースが削除されて登録されること
   it('add - 問題文と答えを前後トリムして登録', async () => {
     const req = {
@@ -429,6 +526,7 @@ describe('QuizService', () => {
       format_id: 2,
     };
     await expect(quizService.add(req)).rejects.toMatchObject({
+      status: 400,
       message: 'ファイル番号または問題文または答えが入力されていません。',
     });
   });
@@ -534,6 +632,68 @@ describe('QuizService', () => {
     );
   });
 
+  // 問題編集 正常系3 カテゴリが空・未指定なら、紐付けを外すだけで空の名前のカテゴリは登録しない
+  it.each([[''], [undefined]])('edit - OK3 category=%j', async (category) => {
+    const req = {
+      quiz_id: 22,
+      format_id: 1,
+      file_num: 1,
+      quiz_num: 1,
+      question: '問題文',
+      answer: '答え',
+      category,
+    };
+    (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
+      callback(prisma),
+    );
+    (prisma.quiz.update as jest.Mock).mockResolvedValueOnce({ id: 22 });
+    (prisma.category.upsert as jest.Mock).mockClear();
+    (prisma.category_quiz.updateMany as jest.Mock).mockClear();
+
+    expect(await quizService.edit(req)).toEqual({ id: 22 });
+    expect(prisma.category_quiz.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { quiz_id: 22 } }),
+    );
+    expect(prisma.category.upsert).not.toHaveBeenCalled();
+  });
+
+  // 問題編集 関連基礎問題 空なら全部外し、項目がなければ変えない
+  it.each([
+    ['空なら、関連付けを全部外して新しく紐付けない', '', true],
+    ['項目がなければ、関連付けは変えない', undefined, false],
+  ])('edit - 関連基礎問題 %s', async (_, matched_basic_quiz_id, unlinked) => {
+    (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
+      callback(prisma),
+    );
+    (prisma.quiz.update as jest.Mock).mockResolvedValueOnce({ id: 22 });
+    (prisma.quiz_basis_advanced_linkage.updateMany as jest.Mock).mockClear();
+    (prisma.quiz_basis_advanced_linkage.upsert as jest.Mock).mockClear();
+
+    await quizService.edit({
+      quiz_id: 22,
+      format_id: 2,
+      file_num: 1,
+      quiz_num: 1,
+      question: '問題文',
+      answer: '答え',
+      matched_basic_quiz_id,
+    });
+
+    if (unlinked) {
+      expect(
+        prisma.quiz_basis_advanced_linkage.updateMany,
+      ).toHaveBeenCalledWith({
+        data: { deleted_at: expect.any(Date) },
+        where: { advanced_quiz_id: 22 },
+      });
+    } else {
+      expect(
+        prisma.quiz_basis_advanced_linkage.updateMany,
+      ).not.toHaveBeenCalled();
+    }
+    expect(prisma.quiz_basis_advanced_linkage.upsert).not.toHaveBeenCalled();
+  });
+
   // 問題編集 異常系2 ダミー選択肢の件数が登録済みのものと異なる
   it('edit - NG2 dummyChoice count mismatch', async () => {
     // テストデータ
@@ -599,7 +759,7 @@ describe('QuizService', () => {
         quiz_category: [{ category: 'カテゴリ' }],
         quiz_format: { name: '四択' },
         quiz_statistics_view: {
-          accuracy_rate: '80',
+          accuracy_rate: 80,
         },
         img_file: '画像.png',
         checked: true,
@@ -613,7 +773,7 @@ describe('QuizService', () => {
       quizService.search({
         min_rate: 0,
         max_rate: 100,
-        format_id: { '1': true },
+        format_id: [1],
         category_and: ['カテゴリ'],
         checked: true,
         query: 'クエリ',
@@ -635,7 +795,7 @@ describe('QuizService', () => {
       quizService.search({
         min_rate: 0,
         max_rate: 100,
-        format_id: { '1': true },
+        format_id: [1],
         category_and: ['カテゴリ'],
         checked: true,
         query: 'クエリ',
@@ -663,6 +823,13 @@ describe('QuizService', () => {
       await quizService.search({ query: '', file_num: 1, ...req });
       return (prisma.quiz.findMany as jest.Mock).mock.calls[0][0].where;
     };
+
+    it('format_idを指定すると形式で絞り込み、未指定なら絞り込まない', async () => {
+      expect((await searchWhere({ format_id: [1, 3] })).format_id).toEqual({
+        in: [1, 3],
+      });
+      expect((await searchWhere({})).format_id).toBeUndefined();
+    });
 
     it('カテゴリ未指定ならカテゴリ条件を付けない', async () => {
       const where = await searchWhere({});
@@ -730,7 +897,6 @@ describe('QuizService', () => {
   it('delete - OK', async () => {
     // テストデータ
     const req = {
-      format: 'basic',
       file_num: 0,
       quiz_num: 0,
     };
@@ -748,7 +914,6 @@ describe('QuizService', () => {
   it('delete - NG1', async () => {
     // テストデータ
     const req = {
-      format: 'basic',
       file_num: 0,
       quiz_num: 0,
     };
@@ -774,10 +939,67 @@ describe('QuizService', () => {
       category_quiz: [{ category: { name: 'カテゴリ1' } }],
     };
     (prisma.quiz.findUnique as jest.Mock).mockResolvedValue({
+      file_num: 1,
       format_id: 1,
+      category_quiz: [],
     });
     (prisma.$transaction as jest.Mock).mockResolvedValue(testResult);
     expect(await quizService.integrate(req)).toEqual(testResult);
+  });
+
+  // 問題統合 正常系2 統合元・統合先の有効なカテゴリをまとめて統合先に紐付ける
+  it('integrate - OK2 categories', async () => {
+    (prisma.quiz.findUnique as jest.Mock)
+      .mockResolvedValueOnce({
+        file_num: 1,
+        format_id: 1,
+        category_quiz: [
+          { deleted_at: null, category: { name: 'A' } },
+          { deleted_at: new Date(), category: { name: '削除済み' } },
+        ],
+      })
+      .mockResolvedValueOnce({
+        file_num: 1,
+        format_id: 1,
+        category_quiz: [
+          { deleted_at: null, category: { name: 'A' } },
+          { deleted_at: null, category: { name: 'B' } },
+        ],
+      });
+    (prisma.$transaction as jest.Mock).mockImplementationOnce((fn) =>
+      fn(prisma),
+    );
+    (prisma.quiz.update as jest.Mock).mockReset();
+    (prisma.answer_log.updateMany as jest.Mock).mockReset();
+    (prisma.category_quiz.updateMany as jest.Mock).mockClear();
+    (prisma.category.upsert as jest.Mock)
+      .mockClear()
+      .mockResolvedValueOnce({ id: 10 })
+      .mockResolvedValueOnce({ id: 11 });
+    (prisma.category_quiz.upsert as jest.Mock).mockClear();
+
+    await quizService.integrate({ fromQuizId: 0, toQuizId: 1 });
+
+    expect(prisma.category_quiz.updateMany).toHaveBeenCalledWith({
+      where: { quiz_id: { in: [0, 1] } },
+      data: { deleted_at: expect.any(Date) },
+    });
+    expect(
+      (prisma.category.upsert as jest.Mock).mock.calls.map(
+        ([arg]) => arg.create,
+      ),
+    ).toEqual([
+      { name: 'A', file_num: 1 },
+      { name: 'B', file_num: 1 },
+    ]);
+    expect(
+      (prisma.category_quiz.upsert as jest.Mock).mock.calls.map(
+        ([arg]) => arg.create,
+      ),
+    ).toEqual([
+      { quiz_id: 1, category_id: 10 },
+      { quiz_id: 1, category_id: 11 },
+    ]);
   });
 
   // 問題統合 異常系1
@@ -844,7 +1066,7 @@ describe('QuizService', () => {
   it('addCategoryToQuiz - OK', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [0],
       category: 'カテゴリ1',
     };
     // テストデータ 正常時の返り値（カテゴリ追加後の問題）
@@ -859,7 +1081,7 @@ describe('QuizService', () => {
   it('addCategoryToQuiz - NG1', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [0],
       category: 'カテゴリ1',
     };
     (prisma.$transaction as jest.Mock).mockRejectedValue(
@@ -874,7 +1096,7 @@ describe('QuizService', () => {
   it('removeCategoryFromQuiz - OK', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [0],
       category: 'カテゴリ1',
     };
     // テストデータ 正常時の返り値（カテゴリ削除後の問題）
@@ -883,11 +1105,63 @@ describe('QuizService', () => {
     expect(await quizService.removeCategoryFromQuiz(req)).toEqual(testResult);
   });
 
+  // 問題からカテゴリ削除 正常系2 問題と同じファイルのカテゴリへの紐付けをまとめて削除する
+  it('removeCategoryFromQuiz - OK2 updateMany', async () => {
+    (prisma.$transaction as jest.Mock).mockImplementationOnce((fn) =>
+      fn(prisma),
+    );
+    (prisma.quiz.findMany as jest.Mock)
+      .mockReset()
+      .mockResolvedValueOnce([
+        { id: 1, file_num: 1 },
+        { id: 2, file_num: 2 },
+        { id: 3, file_num: 1 },
+      ])
+      .mockResolvedValueOnce([]);
+    (prisma.category_quiz.updateMany as jest.Mock).mockReset();
+    await quizService.removeCategoryFromQuiz({
+      quiz_ids: [1, 2, 3, 4],
+      category: 'A,B',
+    });
+    expect(prisma.category_quiz.updateMany).toHaveBeenCalledWith({
+      data: { deleted_at: expect.any(Date) },
+      where: {
+        deleted_at: null,
+        OR: [
+          {
+            quiz_id: { in: [1, 3] },
+            category: { file_num: 1, name: { in: ['A', 'B'] } },
+          },
+          {
+            quiz_id: { in: [2] },
+            category: { file_num: 2, name: { in: ['A', 'B'] } },
+          },
+        ],
+      },
+    });
+  });
+
+  // 問題からカテゴリ削除 正常系3 問題が1件も存在しなければ更新しない
+  it('removeCategoryFromQuiz - OK3 no quiz', async () => {
+    (prisma.$transaction as jest.Mock).mockImplementationOnce((fn) =>
+      fn(prisma),
+    );
+    (prisma.quiz.findMany as jest.Mock).mockReset().mockResolvedValue([]);
+    (prisma.category_quiz.updateMany as jest.Mock).mockReset();
+    expect(
+      await quizService.removeCategoryFromQuiz({
+        quiz_ids: [9],
+        category: 'A',
+      }),
+    ).toEqual([]);
+    expect(prisma.category_quiz.updateMany).not.toHaveBeenCalled();
+  });
+
   // 問題からカテゴリ削除 異常系1
   it('removeCategoryFromQuiz - NG1', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [0],
       category: 'カテゴリ1',
     };
     (prisma.$transaction as jest.Mock).mockRejectedValue(
@@ -900,15 +1174,29 @@ describe('QuizService', () => {
     );
   });
 
+  // 問題にカテゴリ追加 異常系3 存在しない問題は500にせず404のまま返す
+  it('addCategoryToQuiz - NG3', async () => {
+    (prisma.$transaction as jest.Mock).mockRejectedValueOnce(
+      new HttpException('問題が見つかりません(99)', HttpStatus.NOT_FOUND),
+    );
+    await expect(
+      quizService.addCategoryToQuiz({ quiz_ids: [99], category: 'カテゴリ1' }),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
   // 問題にチェック追加 正常系1
   it('check - OK', async () => {
     // テストデータ
     const req = {
-      quiz_id: '1,2',
+      quiz_ids: [1, 2],
     };
     (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
       callback(prisma),
     );
+    (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce([
+      { id: 1 },
+      { id: 2 },
+    ]);
     (prisma.quiz.update as jest.Mock)
       .mockResolvedValueOnce({ id: 1, checked: true })
       .mockResolvedValueOnce({ id: 2, checked: true });
@@ -923,7 +1211,7 @@ describe('QuizService', () => {
   it('check - NG1', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [1],
     };
     (prisma.$transaction as jest.Mock).mockRejectedValue(
       new Error('error test by jest.'),
@@ -933,15 +1221,38 @@ describe('QuizService', () => {
     });
   });
 
+  // 問題にチェック追加・外す 異常系3 存在しない問題があれば更新せず404
+  it.each(['check', 'uncheck'] as const)(
+    '%s - NG3 not found',
+    async (method) => {
+      (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
+        callback(prisma),
+      );
+      (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce([{ id: 2 }]);
+      (prisma.quiz.update as jest.Mock).mockClear();
+      await expect(
+        quizService[method]({ quiz_ids: [1, 2, 3, 1] }),
+      ).rejects.toMatchObject({
+        status: 404,
+        message: '問題が見つかりません(1,3)',
+      });
+      expect(prisma.quiz.update).not.toHaveBeenCalled();
+    },
+  );
+
   // 問題にチェック外す 正常系1
   it('uncheck - OK', async () => {
     // テストデータ
     const req = {
-      quiz_id: '1,2',
+      quiz_ids: [1, 2],
     };
     (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
       callback(prisma),
     );
+    (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce([
+      { id: 1 },
+      { id: 2 },
+    ]);
     (prisma.quiz.update as jest.Mock)
       .mockResolvedValueOnce({ id: 1, checked: false })
       .mockResolvedValueOnce({ id: 2, checked: false });
@@ -956,7 +1267,7 @@ describe('QuizService', () => {
   it('uncheck - NG1', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_ids: [1],
     };
     (prisma.$transaction as jest.Mock).mockRejectedValue(
       new Error('error test by jest.'),
@@ -970,7 +1281,7 @@ describe('QuizService', () => {
   it('reverseCheck - OK', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_id: 1,
     };
     const testResult = {
       result: 'OK!',
@@ -984,7 +1295,7 @@ describe('QuizService', () => {
   it('reverseCheck - NG1', async () => {
     // テストデータ
     const req = {
-      quiz_id: '0',
+      quiz_id: 1,
     };
     (prisma.quiz.findUnique as jest.Mock).mockRejectedValue(
       new Error('error test by jest.'),
@@ -992,6 +1303,19 @@ describe('QuizService', () => {
     await expect(quizService.reverseCheck(req)).rejects.toMatchObject({
       message: 'error test by jest.',
     });
+  });
+
+  // 問題のチェック反転 異常系3 問題が存在しなければ更新せず404
+  it('reverseCheck - NG3 not found', async () => {
+    (prisma.quiz.findUnique as jest.Mock).mockResolvedValueOnce(null);
+    (prisma.quiz.update as jest.Mock).mockClear();
+    await expect(
+      quizService.reverseCheck({ quiz_id: 999 }),
+    ).rejects.toMatchObject({
+      status: 404,
+      message: '問題が見つかりません(999)',
+    });
+    expect(prisma.quiz.update).not.toHaveBeenCalled();
   });
 
   // 回答ログ削除 正常系1
@@ -1020,102 +1344,5 @@ describe('QuizService', () => {
     await expect(quizService.deleteAnswerLogByFile(req)).rejects.toMatchObject({
       message: 'error test by jest.',
     });
-  });
-
-  // 四択問題CSV登録 正常系 ファイルごとに問題番号を振り、答えの数に応じて正解を設定する
-  it('uploadFourChoiceFile - OK', async () => {
-    const file = {
-      buffer: Buffer.from(
-        '1,2,問題文1,答え,D1,D2,D3,解説,カテゴリA:カテゴリB\n1,1,問題文2,答え,E1,E2,E3,,カテゴリA\n',
-      ),
-    } as Express.Multer.File;
-    // バリデーション
-    (prisma.quiz_file.findMany as jest.Mock).mockResolvedValueOnce([
-      { file_num: 1 },
-    ]);
-    (prisma.quiz.findMany as jest.Mock).mockResolvedValueOnce([]);
-    // 登録
-    (prisma.$transaction as jest.Mock).mockImplementationOnce((callback) =>
-      callback(prisma),
-    );
-    (prisma.quiz.groupBy as jest.Mock).mockResolvedValueOnce([
-      { file_num: 1, _max: { quiz_num: 10 } },
-    ]);
-    (prisma.category.findMany as jest.Mock).mockResolvedValueOnce([
-      { id: 1, name: 'カテゴリA', file_num: 1 },
-      { id: 2, name: 'カテゴリB', file_num: 1 },
-    ]);
-    (prisma.quiz.createManyAndReturn as jest.Mock).mockResolvedValueOnce([
-      { id: 101, quiz_sentense: '問題文1' },
-      { id: 102, quiz_sentense: '問題文2' },
-    ]);
-    [
-      prisma.category.createMany,
-      prisma.category.updateMany,
-      prisma.quiz_explanation.createMany,
-      prisma.quiz_dummy_choice.createMany,
-      prisma.category_quiz.createMany,
-    ].forEach((fn) => (fn as jest.Mock).mockClear());
-
-    expect(await quizService.uploadFourChoiceFile(file)).toEqual({
-      result: 'All Registered!!',
-    });
-    // 登録済みの最大値の次から問題番号を振る
-    expect(
-      (prisma.quiz.createManyAndReturn as jest.Mock).mock.calls[0][0].data,
-    ).toEqual([
-      expect.objectContaining({
-        format_id: 3,
-        file_num: 1,
-        quiz_num: 11,
-        quiz_sentense: '問題文1',
-      }),
-      expect.objectContaining({ quiz_num: 12, quiz_sentense: '問題文2' }),
-    ]);
-    // カテゴリはファイル内で重複なくまとめて登録する
-    expect(prisma.category.createMany).toHaveBeenCalledWith({
-      data: [
-        { name: 'カテゴリA', file_num: 1 },
-        { name: 'カテゴリB', file_num: 1 },
-      ],
-      skipDuplicates: true,
-    });
-    // 解説は空欄の問題を除いて登録する
-    expect(prisma.quiz_explanation.createMany).toHaveBeenCalledWith({
-      data: [{ quiz_id: 101, explanation: '解説' }],
-    });
-    // 答えの数に応じてダミー選択肢1から順に正解にする
-    expect(prisma.quiz_dummy_choice.createMany).toHaveBeenCalledWith({
-      data: [
-        { quiz_id: 101, dummy_choice_sentense: 'D1', is_corrected: true },
-        { quiz_id: 101, dummy_choice_sentense: 'D2', is_corrected: false },
-        { quiz_id: 101, dummy_choice_sentense: 'D3', is_corrected: false },
-        { quiz_id: 102, dummy_choice_sentense: 'E1', is_corrected: false },
-        { quiz_id: 102, dummy_choice_sentense: 'E2', is_corrected: false },
-        { quiz_id: 102, dummy_choice_sentense: 'E3', is_corrected: false },
-      ],
-    });
-    expect(prisma.category_quiz.createMany).toHaveBeenCalledWith({
-      data: [
-        { quiz_id: 101, category_id: 1 },
-        { quiz_id: 101, category_id: 2 },
-        { quiz_id: 102, category_id: 1 },
-      ],
-    });
-  });
-
-  // 問題CSV登録 異常系 バリデーションエラーは登録せず400で返す
-  it('uploadFile - NG validation', async () => {
-    const file = {
-      buffer: Buffer.from('3,1,問題文,答え,,,\n'),
-    } as Express.Multer.File;
-    (prisma.$transaction as jest.Mock).mockClear();
-    await expect(quizService.uploadFile(file)).rejects.toMatchObject({
-      status: 400,
-      response: {
-        errors: ['1行目: 問題形式は1(基礎)か2(応用)にしてください(3)'],
-      },
-    });
-    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

@@ -1,13 +1,6 @@
-import {
-  CardContent,
-  CardHeader,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle
-} from '@mui/material';
+import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle } from '@mui/material';
 import { Button } from '@/components/ui-elements/button/Button';
+import { SettingsCardItem } from '../settingsCardItem/SettingsCardItem';
 import { PullDown } from '@/components/ui-elements/pullDown/PullDown';
 import { useState } from 'react';
 import type { PullDownOptionDto, Message } from 'quizzer-lib';
@@ -17,9 +10,11 @@ import React from 'react';
 interface DeleteFileSectionProps {
   filelistoption: PullDownOptionDto[];
   setMessage: React.Dispatch<React.SetStateAction<Message>>;
+  // ファイルを削除した後に呼ぶ
+  onFileDeleted?: () => Promise<void> | void;
 }
 
-export const DeleteFileSection = ({ filelistoption, setMessage }: DeleteFileSectionProps) => {
+export const DeleteFileSection = ({ filelistoption, setMessage, onFileDeleted }: DeleteFileSectionProps) => {
   const [deleteFileNum, setDeleteFileNum] = useState<number>(-1); // 削除する問題ファイルの番号
   const [alertOpen, setAlertOpen] = useState<boolean>(false);
 
@@ -34,14 +29,6 @@ export const DeleteFileSection = ({ filelistoption, setMessage }: DeleteFileSect
   // ファイルと問題削除
   const deleteFile = async () => {
     handleClose();
-    if (deleteFileNum === -1) {
-      setMessage({
-        message: 'エラー:問題ファイルを選択して下さい',
-        messageColor: 'error',
-        isDisplay: true
-      });
-      return;
-    }
     setMessage({
       message: '通信中...',
       messageColor: '#d3d3d3',
@@ -51,45 +38,43 @@ export const DeleteFileSection = ({ filelistoption, setMessage }: DeleteFileSect
     setMessage(result.message);
     if (result.isSuccess) {
       setDeleteFileNum(-1);
+      await onFileDeleted?.();
     }
   };
 
   return (
-    <>
-      <CardHeader subheader="ファイル削除" />
-      <CardContent className="flex w-full">
-        <PullDown
-          className={'cardContent'}
-          optionList={filelistoption}
-          onChange={(e) => {
-            setDeleteFileNum(+e.target.value);
-          }}
-        />
-        <Button label="削除" variant="contained" attr="after-inline" onClick={() => handleClickOpen()} />
-        <Dialog
-          open={alertOpen}
-          onClose={handleClose}
-          aria-labelledby="alert-dialog-title"
-          aria-describedby="alert-dialog-description"
-        >
-          <DialogTitle id="alert-dialog-title">本当に削除しますか？</DialogTitle>
-          <DialogContent>
-            <DialogContentText id="alert-dialog-description">
-              指定ファイルだけでなく、ファイルの問題全ても同時に削除されます。
-            </DialogContentText>
-          </DialogContent>
-          <DialogActions>
-            <Button label="キャンセル" onClick={handleClose} variant="outlined" />
-            <Button
-              label="削除"
-              onClick={async () => {
-                await deleteFile();
-              }}
-              variant="contained"
-            />
-          </DialogActions>
-        </Dialog>
-      </CardContent>
-    </>
+    <SettingsCardItem subheader="ファイル削除" className="flex w-full">
+      <PullDown
+        className={'cardContent'}
+        optionList={filelistoption}
+        onChange={(e) => {
+          setDeleteFileNum(+e.target.value);
+        }}
+      />
+      <Button label="削除" variant="contained" attr="after-inline" onClick={() => handleClickOpen()} />
+      <Dialog
+        open={alertOpen}
+        onClose={handleClose}
+        aria-labelledby="alert-dialog-title"
+        aria-describedby="alert-dialog-description"
+      >
+        <DialogTitle id="alert-dialog-title">本当に削除しますか？</DialogTitle>
+        <DialogContent>
+          <DialogContentText id="alert-dialog-description">
+            指定ファイルだけでなく、ファイルの問題全ても同時に削除されます。
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button label="キャンセル" onClick={handleClose} variant="outlined" />
+          <Button
+            label="削除"
+            onClick={async () => {
+              await deleteFile();
+            }}
+            variant="contained"
+          />
+        </DialogActions>
+      </Dialog>
+    </SettingsCardItem>
   );
 };

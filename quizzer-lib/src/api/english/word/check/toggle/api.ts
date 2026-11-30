@@ -1,6 +1,7 @@
 import type { ToggleCheckAPIRequestDto } from '.'
-import type { ApiResult, ProcessingApiReponse } from '../../../..'
-import { post } from '../../../..'
+import type { ApiResult } from '../../../..'
+import { post, onSuccess, validateRequest } from '../../../..'
+import { toggleCheckAPIRequestSchema } from './schema'
 
 interface ToggleCheckAPIButtonProps {
   toggleCheckData: ToggleCheckAPIRequestDto
@@ -9,28 +10,21 @@ interface ToggleCheckAPIButtonProps {
 export const toggleWordCheckAPI = async ({
   toggleCheckData
 }: ToggleCheckAPIButtonProps): Promise<ApiResult> => {
+  const invalid = validateRequest(toggleCheckAPIRequestSchema, toggleCheckData)
+  if (invalid) return invalid
+
   const result = await post(
     '/english/word/check/toggle',
     toggleCheckData,
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        return {
-          message: {
-            message: 'Success!!編集に成功しました',
-            messageColor: 'success.light',
-            isDisplay: true
-          }
-        }
-      } else {
-        return {
-          message: {
-            message: 'エラー:外部APIとの連携に失敗しました',
-            messageColor: 'error',
-            isDisplay: true
-          }
+    onSuccess(() => {
+      return {
+        message: {
+          message: 'Success!!編集に成功しました',
+          messageColor: 'success.light',
+          isDisplay: true
         }
       }
-    }
+    })
   ).catch(() => {
     return {
       isSuccess: false,

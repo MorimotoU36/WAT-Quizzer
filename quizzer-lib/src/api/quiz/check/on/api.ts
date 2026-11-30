@@ -1,7 +1,8 @@
 import type { CheckQuizAPIRequestDto, QuizApiResponseDto } from '../..'
-import { errorMessage, MESSAGES, successMessage } from '../../../../..'
+import { MESSAGES, successMessage } from '../../../../..'
 import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { put } from '../../..'
+import { put, onSuccess, validateRequest } from '../../..'
+import { checkQuizAPIRequestSchema } from '../schema'
 
 interface CheckOnQuizButtonProps {
   checkQuizRequestData: CheckQuizAPIRequestDto
@@ -10,26 +11,25 @@ interface CheckOnQuizButtonProps {
 export const checkOnQuizAPI = async ({
   checkQuizRequestData
 }: CheckOnQuizButtonProps): Promise<ApiResult> => {
-  if (!checkQuizRequestData.quiz_id || checkQuizRequestData.quiz_id === '') {
-    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00007) }
-  }
+  const invalid = validateRequest(
+    checkQuizAPIRequestSchema,
+    checkQuizRequestData,
+    () => MESSAGES.ERROR.MSG00007
+  )
+  if (invalid) return invalid
 
   const result = await put(
     '/quiz/check',
     {
       ...checkQuizRequestData
     },
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        const result = data.body as QuizApiResponseDto[]
-        return {
-          message: successMessage(MESSAGES.SUCCESS.MSG00005),
-          result
-        }
-      } else {
-        return { message: errorMessage(MESSAGES.ERROR.MSG00004) }
+    onSuccess((data: ProcessingApiReponse) => {
+      const result = data.body as QuizApiResponseDto[]
+      return {
+        message: successMessage(MESSAGES.SUCCESS.MSG00005),
+        result
       }
-    }
+    })
   )
   return result
 }

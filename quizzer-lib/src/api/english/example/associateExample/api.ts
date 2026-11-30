@@ -1,83 +1,39 @@
-import type { SubmitAssociationExampleAPIRequestDto } from '.'
-import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { post } from '../../..'
+import type { ChangeExampleAssociationAPIRequestDto } from '.'
+import type { ApiResult } from '../../..'
+import { post, onSuccess, validateRequest } from '../../..'
+import { changeExampleAssociationAPIRequestSchema } from './schema'
 
-// TODO 名前なんか違う気するので変えたい
-// 例文と単語を紐付けしたり外したりだから・・何がいい？
-interface SubmitAssociationExampleButtonProps {
-  submitAssociationExampleData: SubmitAssociationExampleAPIRequestDto
+// 単語と例文の紐付けを変更する(isAssociation:true->紐付け false->解除)
+interface ChangeExampleAssociationAPIProps {
+  changeExampleAssociationData: ChangeExampleAssociationAPIRequestDto
 }
 
-export const submitAssociationExampleAPI = async ({
-  submitAssociationExampleData
-}: SubmitAssociationExampleButtonProps): Promise<ApiResult> => {
-  const { wordName, checkedIdList, isAssociation } =
-    submitAssociationExampleData
-  if (!wordName) {
-    return {
-      isSuccess: false,
-      message: {
-        message: 'エラー:単語が入力されていません',
-        messageColor: 'error',
-        isDisplay: true
-      }
-    }
-  }
-  if (!checkedIdList) {
-    return {
-      isSuccess: false,
-      message: {
-        message: 'エラー:チェックしたIDリストがありません',
-        messageColor: 'error',
-        isDisplay: true
-      }
-    }
-  }
+export const changeExampleAssociationAPI = async ({
+  changeExampleAssociationData
+}: ChangeExampleAssociationAPIProps): Promise<ApiResult> => {
+  const invalid = validateRequest(
+    changeExampleAssociationAPIRequestSchema,
+    changeExampleAssociationData
+  )
+  if (invalid) return invalid
+  const { wordName, exampleIdList, isAssociation } =
+    changeExampleAssociationData
 
-  // TODO 配列でのデータをAPIでどう送るのが良いか？途中で失敗した時のロールバック方法とかも考えたい
-  for (const checkedId of checkedIdList) {
-    await post(
-      '/english/example/association',
-      {
-        wordName,
-        checkedId,
-        isAssociation
-      },
-      (data: ProcessingApiReponse) => {
-        if (data.status === 200 || data.status === 201) {
-          return {
-            message: {
-              message: `更新しました`,
-              messageColor: 'success.light',
-              isDisplay: true
-            }
-          }
-        } else {
-          return {
-            message: {
-              message: 'エラー:外部APIとの連携に失敗しました',
-              messageColor: 'error',
-              isDisplay: true
-            }
-          }
-        }
-      }
-    ).catch(() => {
+  // 選択した例文はまとめて1回で送り、バックエンドで一括更新する
+  const result = await post(
+    '/english/example/association',
+    { wordName, exampleIdList, isAssociation },
+    onSuccess(() => {
       return {
         message: {
-          message: 'エラー:外部APIとの連携に失敗しました',
-          messageColor: 'error',
+          message: isAssociation
+            ? '例文を紐付けました'
+            : '例文の紐付けを解除しました',
+          messageColor: 'success.light',
           isDisplay: true
         }
       }
     })
-  }
-  return {
-    isSuccess: true,
-    message: {
-      message: '処理が終了しました',
-      messageColor: 'success.light',
-      isDisplay: true
-    }
-  }
+  )
+  return result
 }

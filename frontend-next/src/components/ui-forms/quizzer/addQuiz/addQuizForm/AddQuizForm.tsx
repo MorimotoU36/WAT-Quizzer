@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import type { SelectChangeEvent } from '@mui/material';
 import { Card, CardContent, FormGroup, IconButton, Input, Stack, Typography } from '@mui/material';
-import type { AddQuizAPIRequestDto, AddQuizApiResponseDto, GetQuizApiResponseDto } from 'quizzer-lib';
-import { initAddQuizRequestData, insertAtArray } from 'quizzer-lib';
+import type { AddQuizAPIRequestDto, AddQuizApiResponseDto, SearchQuizResultDto } from 'quizzer-lib';
+import { initAddQuizRequestData } from 'quizzer-lib';
 import { useSetRecoilState } from 'recoil';
 import { messageState } from '@/atoms/Message';
 import { Button } from '@/components/ui-elements/button/Button';
@@ -23,7 +23,7 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
   const [addQuizRequestData, setAddQuizRequestData] = useState<AddQuizAPIRequestDto>(initAddQuizRequestData);
   const setMessage = useSetRecoilState(messageState);
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
-  const [duplicateQuizzes, setDuplicateQuizzes] = useState<GetQuizApiResponseDto[]>([]);
+  const [duplicateQuizzes, setDuplicateQuizzes] = useState<SearchQuizResultDto[]>([]);
 
   const executeAddQuiz = async () => {
     setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
@@ -49,7 +49,7 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
         }
       });
       setMessage({ message: '', messageColor: '', isDisplay: false });
-      const hits = (searchResult.result as GetQuizApiResponseDto[] | undefined) ?? [];
+      const hits = (searchResult.result as SearchQuizResultDto[] | undefined) ?? [];
       if (hits.length > 0) {
         setDuplicateQuizzes(hits);
         setDuplicateModalOpen(true);
@@ -72,7 +72,7 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
               <label>問題ファイル：</label>
               <QuizFilePullDown
                 onFileChange={(e: SelectChangeEvent<number | string>) => {
-                  setAddQuizRequestData((prev: any) => ({
+                  setAddQuizRequestData((prev: AddQuizAPIRequestDto) => ({
                     ...prev,
                     file_num: +e.target.value
                   }));
@@ -92,8 +92,8 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
                     };
                   }),
                   defaultValue: '1',
-                  setQueryofQuizStater: (value: string) => {
-                    setAddQuizRequestData((prev: any) => ({
+                  onChange: (value: string) => {
+                    setAddQuizRequestData((prev: AddQuizAPIRequestDto) => ({
                       ...prev,
                       format_id: +value
                     }));
@@ -215,13 +215,13 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
                         <Checkbox
                           value="only-checked"
                           label="(多答設定、この選択肢も正解にする)"
+                          checked={choice.isCorrect}
                           onChange={(e) => {
                             setAddQuizRequestData((prev: AddQuizAPIRequestDto) => ({
                               ...prev,
-                              dummyChoice: insertAtArray(prev.dummyChoice!, index, {
-                                ...prev.dummyChoice![index],
-                                isCorrect: e.target.checked
-                              })
+                              dummyChoice: prev.dummyChoice?.map((x, i) =>
+                                i === index ? { ...x, isCorrect: e.target.checked } : x
+                              )
                             }));
                           }}
                         />
@@ -234,10 +234,9 @@ export const AddQuizForm = ({ setAddLog }: AddQuizFormProps) => {
                           onChange={(e) => {
                             setAddQuizRequestData((prev: AddQuizAPIRequestDto) => ({
                               ...prev,
-                              dummyChoice: insertAtArray(prev.dummyChoice!, index, {
-                                ...prev.dummyChoice![index],
-                                sentense: e.target.value
-                              })
+                              dummyChoice: prev.dummyChoice?.map((x, i) =>
+                                i === index ? { ...x, sentense: e.target.value } : x
+                              )
                             }));
                           }}
                         />

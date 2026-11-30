@@ -13,12 +13,9 @@ export const searchedDetailColumns = [
     headerName: '単語',
     sortable: true,
     width: 300,
-    // TODO  undefinedで良いのか
     renderCell: (params: GridRenderCellParams) => (
-      <Link
-        tabIndex={params.id as number}
-        href={'/englishBot/detailWord/' + params.id + process.env.NEXT_PUBLIC_URL_END}
-      >
+      // 詳細ページは/index.html付きのURLだとidを読めないため、NEXT_PUBLIC_URL_ENDは使わない
+      <Link tabIndex={params.id as number} href={'/englishBot/detailWord/' + params.id + '/'}>
         {String(params.value)}
       </Link>
     )

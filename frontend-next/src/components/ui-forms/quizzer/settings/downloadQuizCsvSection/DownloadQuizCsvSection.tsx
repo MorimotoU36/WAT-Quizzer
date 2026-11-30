@@ -1,44 +1,45 @@
-import { Card, CardContent, CardHeader } from '@mui/material';
-import type { PullDownOptionDto } from 'quizzer-lib';
+import type { DownloadQuizCsvResult, Message, PullDownOptionDto } from 'quizzer-lib';
 import { downloadQuizCsvAPI } from '@/utils/api-wrapper';
+import { downloadTextFile } from '@/utils/dom';
 import { PullDown } from '@/components/ui-elements/pullDown/PullDown';
 import { useState } from 'react';
 import { Button } from '@/components/ui-elements/button/Button';
+import { SettingsCard } from '../settingsCard/SettingsCard';
+import { SettingsCardItem } from '../settingsCardItem/SettingsCardItem';
 
 interface DownloadQuizCsvSectionProps {
   filelistoption: PullDownOptionDto[];
+  setMessage: React.Dispatch<React.SetStateAction<Message>>;
 }
 
-export const DownloadQuizCsvSection = ({ filelistoption }: DownloadQuizCsvSectionProps) => {
-  const [deleteLogOfFileNum, setDeleteLogOfFileNum] = useState<number>(-1);
-  // TODO settings関連 似たようなコンポーネントが多いのでまとめたい
+export const DownloadQuizCsvSection = ({ filelistoption, setMessage }: DownloadQuizCsvSectionProps) => {
+  const [selectedFileNum, setSelectedFileNum] = useState<number>(-1);
+
+  const handleDownload = async () => {
+    setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
+    const result = await downloadQuizCsvAPI({
+      downloadQuizCsvRequestData: { file_num: selectedFileNum }
+    });
+    // モックモードではCSVを返さないので保存しない
+    const csv = (result.result as DownloadQuizCsvResult | undefined)?.csv;
+    if (result.isSuccess && csv !== undefined) {
+      downloadTextFile(csv, 'export.csv');
+    }
+    setMessage(result.message);
+  };
+
   return (
-    <Card variant="outlined" className="mb-6">
-      <CardHeader title="問題データCSVダウンロード" />
-      <CardContent>
-        <Card variant="outlined">
-          <CardHeader subheader="ファイル選択" />
-          <CardContent className="flex flex-wrap items-center gap-4">
-            <PullDown
-              className="w-56"
-              optionList={filelistoption}
-              onChange={(e) => {
-                setDeleteLogOfFileNum(+e.target.value);
-              }}
-            />
-            <Button
-              label="CSVダウンロード"
-              variant="contained"
-              attr="after-inline"
-              onClick={(e) =>
-                downloadQuizCsvAPI({
-                  downloadQuizCsvApiRequest: { file_num: deleteLogOfFileNum }
-                })
-              }
-            />
-          </CardContent>
-        </Card>
-      </CardContent>
-    </Card>
+    <SettingsCard title="問題データCSVダウンロード">
+      <SettingsCardItem subheader="ファイル選択" className="flex flex-wrap items-center gap-4">
+        <PullDown
+          className="w-56"
+          optionList={filelistoption}
+          onChange={(e) => {
+            setSelectedFileNum(+e.target.value);
+          }}
+        />
+        <Button label="CSVダウンロード" variant="contained" attr="after-inline" onClick={handleDownload} />
+      </SettingsCardItem>
+    </SettingsCard>
   );
 };

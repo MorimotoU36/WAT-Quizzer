@@ -1,6 +1,7 @@
 import type { AddQuizAPIRequestDto, AddQuizApiResponseDto } from './dto'
 import type { ApiResult, ProcessingApiReponse } from '../..'
-import { post } from '../..'
+import { post, onSuccess, toErrorMessage, validateRequest } from '../..'
+import { addQuizAPIRequestSchema } from './schema'
 import {
   containsAny,
   errorMessage,
@@ -8,17 +9,26 @@ import {
   successMessage
 } from '../../../..'
 
-interface AddQuizButtonProps {
+interface AddQuizAPIProps {
   addQuizRequestData: AddQuizAPIRequestDto
 }
 
 // 問題追加ボタンで利用するAPI
 export const addQuizAPI = async ({
   addQuizRequestData
-}: AddQuizButtonProps): Promise<ApiResult> => {
-  if (addQuizRequestData.file_num === -1) {
-    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00001) }
-  } else if (!addQuizRequestData.question || !addQuizRequestData.answer) {
+}: AddQuizAPIProps): Promise<ApiResult> => {
+  // ファイル未選択(-1)は、画面向けのメッセージにする
+  const invalid = validateRequest(
+    addQuizAPIRequestSchema,
+    addQuizRequestData,
+    (issue) =>
+      issue.path[0] === 'file_num'
+        ? MESSAGES.ERROR.MSG00001
+        : toErrorMessage(issue)
+  )
+  if (invalid) return invalid
+  // 問題文・答えはスキーマでは任意項目（入力途中の状態も持つため）なので、ここで確認する
+  if (!addQuizRequestData.question || !addQuizRequestData.answer) {
     return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00005) }
   }
 
@@ -37,28 +47,15 @@ export const addQuizAPI = async ({
   const result = await post(
     '/quiz',
     { ...addQuizRequestData },
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
-        result.log = `Added!! [${result.file_num}-${result.quiz_num}]:${result.quiz_sentense},${result.answer}`
+    onSuccess((data: ProcessingApiReponse) => {
+      const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
+      result.log = `Added!! [${result.file_num}-${result.quiz_num}]:${result.quiz_sentense},${result.answer}`
 
-        //入力データをクリア
-        // TODO ステート操作したら画面も消えるようになんないかな
-        const inputQuizField = document
-          .getElementsByTagName('textarea')
-          .item(0) as HTMLTextAreaElement
-        if (inputQuizField) {
-          inputQuizField.value = ''
-        }
-
-        return {
-          message: successMessage(MESSAGES.SUCCESS.MSG00002),
-          result
-        }
-      } else {
-        return { message: errorMessage(MESSAGES.ERROR.MSG00004) }
+      return {
+        message: successMessage(MESSAGES.SUCCESS.MSG00002),
+        result
       }
-    }
+    })
   )
   return result
 }

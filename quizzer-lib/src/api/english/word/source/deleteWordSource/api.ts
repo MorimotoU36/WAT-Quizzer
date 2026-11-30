@@ -1,6 +1,7 @@
 import type { DeleteWordSourceAPIRequestDto } from '.'
-import type { ApiResult, ProcessingApiReponse } from '../../../..'
-import { del } from '../../../..'
+import type { ApiResult } from '../../../..'
+import { del, onSuccess, validateRequest } from '../../../..'
+import { deleteWordSourceAPIRequestSchema } from './schema'
 
 interface DeleteEnglishWordSourceAPIRequestProps {
   deleteWordSourceData: DeleteWordSourceAPIRequestDto
@@ -9,28 +10,21 @@ interface DeleteEnglishWordSourceAPIRequestProps {
 export const deleteEnglishWordSourceAPI = async ({
   deleteWordSourceData
 }: DeleteEnglishWordSourceAPIRequestProps): Promise<ApiResult> => {
+  const invalid = validateRequest(deleteWordSourceAPIRequestSchema, deleteWordSourceData)
+  if (invalid) return invalid
+
   const result = await del(
     '/english/word/source',
     deleteWordSourceData,
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        return {
-          message: {
-            message: 'Success!!削除に成功しました',
-            messageColor: 'success.light',
-            isDisplay: true
-          }
-        }
-      } else {
-        return {
-          message: {
-            message: 'エラー:外部APIとの連携に失敗しました',
-            messageColor: 'error',
-            isDisplay: true
-          }
+    onSuccess(() => {
+      return {
+        message: {
+          message: 'Success!!削除に成功しました',
+          messageColor: 'success.light',
+          isDisplay: true
         }
       }
-    }
+    })
   ).catch(() => {
     return {
       isSuccess: false,

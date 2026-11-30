@@ -1,4 +1,6 @@
+import type { z } from 'zod'
 import type { ApiResponse } from '../..'
+import type { getQuizAPIRequestSchema } from './schema'
 
 // キーワード検索の対象（問題文・解答 or 解説のどちらか一方）
 export type KeywordSearchTarget = 'sentence_answer' | 'explanation'
@@ -12,6 +14,7 @@ export type GetQuizMethod =
   | 'review'
   | 'todayNotAnswered'
   | 'recentlyUpdated'
+  | 'spacedReview' // 忘却曲線(間隔反復)に基づき、復習期日が来た問題
 
 export interface GetQuizAPIRequestDto {
   file_num: number
@@ -20,27 +23,19 @@ export interface GetQuizAPIRequestDto {
   min_rate?: number
   max_rate?: number
   category?: string
-  checked?: boolean //booleanにしたい
+  checked?: boolean
   keyword?: string
   keywordTarget?: KeywordSearchTarget
   count?: number // 指定した場合、method指定時に条件に合う問題を最大count件まとめて取得する
+  min_answer_count?: number // これまでの回答数(正解+不正解)が何回以上か
+  max_answer_count?: number // これまでの回答数(正解+不正解)が何回以下か
 }
 
-//API側で受け取った時のDTO（Pipeで上に変換する）
-export interface GetQuizAPIRequestReceivedDto {
-  file_num: string
-  quiz_num?: string
-  format_id?: string
-  min_rate?: string
-  max_rate?: string
-  category?: string
-  checked?: string //booleanにしたい
-  keyword?: string
-  keywordTarget?: string
-  count?: string
-}
+// API側でクエリを検証・変換した後のDTO
+export type GetQuizAPIRequestParsedDto = z.output<typeof getQuizAPIRequestSchema>
 
-// 問題取得APIのレスポンス（基礎応用込み）、フォーマット込み
+// 問題取得APIのレスポンス
+// DBの値をバックエンドで変換して返す（カテゴリ名の配列化・統計値の数値化など）ため、Prismaの型ではなくAPIの形で定義する
 export interface GetQuizApiResponseDto extends ApiResponse {
   count?: number
   format_id?: number
@@ -52,21 +47,17 @@ export interface GetQuizApiResponseDto extends ApiResponse {
   answer: string
   img_file?: string
   checked?: boolean
-  quiz_format?: {
-    name: string
-  }
   quiz_statistics_view?: {
     clear_count?: number
     fail_count?: number
     accuracy_rate: number
   }
+  // 削除済みを除いた、問題に紐付くカテゴリ名
   quiz_category?: {
-    // TODO 一個ずつ型定義ではなく　index.d.tsから型取ってきてそれを使うようにしたい　でないとDB定義変えるたびにここも変える必要ありで面倒
     category: string
-    deleted_at?: string
   }[]
   quiz_dummy_choice?: {
-    dummy_choice_sentense: string // TODO テーブルごとの型なので本当は望ましくない getQuiz専用のAPI返り値型を作るべき
+    dummy_choice_sentense: string
     is_corrected: boolean
   }[]
   quiz_basis_linkage?: {
@@ -80,7 +71,4 @@ export interface GetQuizApiResponseDto extends ApiResponse {
   quiz_explanation?: {
     explanation: string
   }
-  quiz_basis_advanced_linkage?: {
-    basis_quiz_id: number
-  }[]
 }

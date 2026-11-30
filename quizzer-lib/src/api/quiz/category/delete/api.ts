@@ -1,28 +1,31 @@
 import { errorMessage, MESSAGES, successMessage } from '../../../../..'
 import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { put } from '../../..'
-import type { AddCategoryToQuizAPIRequestDto } from '../add/dto'
+import { put, toErrorMessage, validateRequest } from '../../..'
+import { deleteCategoryOfQuizAPIRequestSchema } from './schema'
+import type { DeleteCategoryOfQuizAPIRequestDto } from './dto'
 import type { QuizWithCategoryApiResponseDto } from '../..'
 
 interface DeleteCategoryOfQuizAPIProps {
-  // TODO プロパティ同じだからAddCategoryToQuizAPIRequestDto流用してるが、、deleteで使うのは変なので名前変えたい
-  deleteCategoryToQuizRequestData: AddCategoryToQuizAPIRequestDto
+  deleteCategoryOfQuizRequestData: DeleteCategoryOfQuizAPIRequestDto
 }
 
 export const deleteCategoryOfQuizAPI = async ({
-  deleteCategoryToQuizRequestData
+  deleteCategoryOfQuizRequestData
 }: DeleteCategoryOfQuizAPIProps): Promise<ApiResult> => {
-  if (
-    !deleteCategoryToQuizRequestData.quiz_id ||
-    deleteCategoryToQuizRequestData.quiz_id === ''
-  ) {
-    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00001) }
-  }
+  const invalid = validateRequest(
+    deleteCategoryOfQuizAPIRequestSchema,
+    deleteCategoryOfQuizRequestData,
+    (issue) =>
+      issue.path[0] === 'quiz_ids'
+        ? MESSAGES.ERROR.MSG00001
+        : toErrorMessage(issue)
+  )
+  if (invalid) return invalid
 
   const result = await put(
     '/quiz/category',
     {
-      ...deleteCategoryToQuizRequestData
+      ...deleteCategoryOfQuizRequestData
     },
     (data: ProcessingApiReponse) => {
       if (String(data.status)[0] === '2' || String(data.status)[0] === '3') {

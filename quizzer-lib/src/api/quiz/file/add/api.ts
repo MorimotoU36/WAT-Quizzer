@@ -1,7 +1,9 @@
 import type { AddQuizApiResponseDto } from '../../../../..'
-import { errorMessage, MESSAGES, successMessage } from '../../../../..'
+import { MESSAGES, successMessage } from '../../../../..'
 import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { post } from '../../..'
+import { clearQuizFileListCache } from '../list'
+import { post, onSuccess, validateRequest } from '../../..'
+import { addQuizFileApiRequestSchema } from './schema'
 import type { AddQuizFileApiRequest } from './dto'
 
 interface AddQuizFileAPIProps {
@@ -11,25 +13,28 @@ interface AddQuizFileAPIProps {
 export const addQuizFileAPI = async ({
   addQuizFileApiRequest
 }: AddQuizFileAPIProps): Promise<ApiResult> => {
+  const invalid = validateRequest(
+    addQuizFileApiRequestSchema,
+    addQuizFileApiRequest
+  )
+  if (invalid) return invalid
+
   const result = await post(
     '/quiz/file',
     {
       ...addQuizFileApiRequest
     },
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
-        return {
-          message: successMessage(
-            MESSAGES.SUCCESS.MSG00012,
-            String(addQuizFileApiRequest.file_nickname)
-          ),
-          result
-        }
-      } else {
-        return { message: errorMessage(MESSAGES.ERROR.MSG00004) }
+    onSuccess((data: ProcessingApiReponse) => {
+      const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
+      clearQuizFileListCache()
+      return {
+        message: successMessage(
+          MESSAGES.SUCCESS.MSG00012,
+          String(addQuizFileApiRequest.file_nickname)
+        ),
+        result
       }
-    }
+    })
   )
   return result
 }

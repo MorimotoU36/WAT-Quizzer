@@ -1,9 +1,16 @@
-import { IconButton } from '@mui/material';
-import type { GridRenderCellParams } from '@mui/x-data-grid';
-import EditIcon from '@mui/icons-material/Edit';
-import { useRouter } from 'next/router';
+import type { GridColDef, GridRenderCellParams } from '@mui/x-data-grid';
+import type { SearchQuizResultDto } from 'quizzer-lib';
+import { EditQuizIconButton } from '@/components/ui-parts/editQuizIconButton/EditQuizIconButton';
 
-export const columns = [
+// 問題検索結果テーブルの1行分のデータ（APIレスポンスに表示用の項目を加えたもの）
+export type QuizSearchRow = SearchQuizResultDto & {
+  category: string;
+  format_name: string;
+  accuracy_rate: number;
+  explanation: string;
+};
+
+export const columns: GridColDef<QuizSearchRow>[] = [
   {
     field: 'quiz_num',
     headerName: '番号',
@@ -16,24 +23,9 @@ export const columns = [
     headerName: '編集',
     sortable: false,
     width: 50,
-    // TODO anyではないd型
-    renderCell: (params: GridRenderCellParams<any>) => {
-      // eslint-disable-next-line react-hooks/rules-of-hooks
-      const router = useRouter();
-      return (
-        <IconButton
-          aria-label={params.value}
-          onClick={() => {
-            void router.push({
-              pathname: '/quizzer/editQuiz',
-              query: { file_num: params.row.file_num, quiz_num: params.row.quiz_num }
-            });
-          }}
-        >
-          <EditIcon />
-        </IconButton>
-      );
-    }
+    renderCell: (params: GridRenderCellParams<QuizSearchRow>) => (
+      <EditQuizIconButton fileNum={params.row.file_num} quizNum={params.row.quiz_num} />
+    )
   },
   {
     field: 'checked',
@@ -76,8 +68,8 @@ export const columns = [
     sortable: true,
     type: 'number',
     width: 100,
-    renderCell: (params: GridRenderCellParams<any>) => {
-      const accuracyRate = params.value as number;
+    renderCell: (params: GridRenderCellParams<QuizSearchRow, number>) => {
+      const accuracyRate = params.value;
       // 0~100の値を0~1に正規化
       const normalized = Math.max(0, Math.min(100, accuracyRate || 0)) / 100;
 

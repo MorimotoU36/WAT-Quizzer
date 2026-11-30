@@ -1,11 +1,10 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   Button as MuiButton,
   CardActions,
   CardContent,
   Collapse,
   Typography,
-  IconButton,
   Checkbox,
   FormControlLabel
 } from '@mui/material';
@@ -14,37 +13,46 @@ import { Button } from '@/components/ui-elements/button/Button';
 import { useSetRecoilState } from 'recoil';
 import { messageState } from '@/atoms/Message';
 import type { GetQuizApiResponseDto, GetImageOfQuizAPIResponseDto } from 'quizzer-lib';
-import {
-  generateQuizSentense,
-  initGetQuizResponseData
-} from 'quizzer-lib';
-import { clearQuizAPI, failQuizAPI, reverseCheckQuizAPI, getImageOfQuizAPI } from '@/utils/api-wrapper';
+import { generateQuizSentense } from 'quizzer-lib';
+import { reverseCheckQuizAPI, getImageOfQuizAPI } from '@/utils/api-wrapper';
 import { Chip } from '@/components/ui-elements/chip/Chip';
 import { DisplaySentence } from '@/components/ui-elements/sentence/DisplaySentence';
-import EditIcon from '@mui/icons-material/Edit';
-import { useRouter } from 'next/router';
+import { EditQuizIconButton } from '@/components/ui-parts/editQuizIconButton/EditQuizIconButton';
+import { ImageSearchModal } from '@/components/ui-forms/quizzer/getQuiz/imageSearchModal/ImageSearchModal';
 
 interface DisplayQuizSectionProps {
   getQuizResponseData: GetQuizApiResponseDto;
-  setQuizResponseData?: React.Dispatch<React.SetStateAction<GetQuizApiResponseDto>>;
+  // 問題文に✅を付けるかどうか
+  checked?: boolean;
   imageUrl: string;
   setImageUrl?: React.Dispatch<React.SetStateAction<string>>;
-  // 指定時は正解/不正解ボタン押下時にこちらへ委譲する。結果登録に成功したら、実際に次の問題へ進める「確定関数」を返す
+  // 正解/不正解ボタン押下時に呼ぶ。結果登録に成功したら、実際に次の問題へ進める「確定関数」を返す
   // （答えの表示エリアが閉じきってから確定関数を呼ぶことで、次の問題の答えが一瞬見えてしまうのを防ぐ）
-  onAnswer?: (isCorrect: boolean) => Promise<(() => void) | null>;
+  onAnswer: (isCorrect: boolean) => Promise<(() => void) | null>;
+  // チェックの登録が成功した後に呼ぶ
+  onCheckReversed: (quizId: number) => void;
+  // 問題に紐付いている画像のファイル名（出題中に登録した画像を含む。未指定なら問題データのimg_file）
+  imageFile?: string | null;
+  // 画像を探して登録できた後に呼ぶ
+  onImageRegistered?: (quizId: number, fileName: string) => void;
 }
 
 export const DisplayQuizSection = ({
   getQuizResponseData,
-  setQuizResponseData,
+  checked,
   imageUrl,
   setImageUrl,
-  onAnswer
+  onAnswer,
+  onCheckReversed,
+  imageFile,
+  onImageRegistered
 }: DisplayQuizSectionProps) => {
   const setMessage = useSetRecoilState(messageState);
   const [expanded, setExpanded] = useState<boolean>(false);
   const [hideAccuracyRate, setHideAccuracyRate] = useState<boolean>(false);
   const [autoDisplayImage, setAutoDisplayImage] = useState<boolean>(false);
+  const [imageSearchOpen, setImageSearchOpen] = useState<boolean>(false);
+  const currentImageFile = imageFile === undefined ? getQuizResponseData.img_file : imageFile;
   const prevQuizSentenseRef = useRef<string>(getQuizResponseData.quiz_sentense);
   const pendingAdvanceRef = useRef<(() => void) | null>(null);
   const displayQuiz = useMemo(() => {
@@ -61,34 +69,39 @@ export const DisplayQuizSection = ({
       quiz_sentense: quizSentense
     };
   }, [getQuizResponseData, hideAccuracyRate]);
-  const router = useRouter();
 
   const handleExpandClick = () => {
     setExpanded(!expanded);
   };
 
-  // 正解/不正解ボタン押下時の処理。onAnswerが指定されていればそちらに委譲する
+  // 正解/不正解ボタン押下時の処理
   const handleAnswer = async (isCorrect: boolean) => {
-    if (onAnswer) {
-      const advance = await onAnswer(isCorrect);
-      if (!advance) return;
-      // 答えの表示エリアを閉じ始める。実際に次の問題へ進めるのはCollapseが閉じきってから（onExited）
-      pendingAdvanceRef.current = advance;
-      setExpanded(false);
-      return;
-    }
-    setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
-    const result = isCorrect
-      ? await clearQuizAPI({ getQuizResponseData })
-      : await failQuizAPI({ getQuizResponseData });
-    setMessage(result.message);
-    // TODO 成功時の判定法
-    if (result.isSuccess && setQuizResponseData) {
-      setQuizResponseData(initGetQuizResponseData);
-      setExpanded(false);
-      setImageUrl && setImageUrl('');
-    }
+    const advance = await onAnswer(isCorrect);
+    if (!advance) return;
+    // 答えの表示エリアを閉じ始める。実際に次の問題へ進めるのはCollapseが閉じきってから（onExited）
+    pendingAdvanceRef.current = advance;
+    setExpanded(false);
   };
+
+  // 画像を取得して問題文の下に表示する
+  // keepMessage: 直前のメッセージ（「画像を登録しました」など）を残し、取得に失敗した時だけメッセージを出す
+  const displayImage = useCallback(
+    async (fileName: string, { keepMessage = false }: { keepMessage?: boolean } = {}) => {
+      if (!setImageUrl) return;
+      if (!keepMessage) {
+        setMessage({ message: '画像取得中...', messageColor: '#d3d3d3', isDisplay: true });
+      }
+      const result = await getImageOfQuizAPI({ getImageOfQuizRequestData: { fileName } });
+      if (!keepMessage || !result.isSuccess) {
+        setMessage(result.message);
+      }
+      if (result.result) {
+        const res = result.result as GetImageOfQuizAPIResponseDto;
+        setImageUrl(res.imageUrl);
+      }
+    },
+    [setImageUrl, setMessage]
+  );
 
   // 出題変わったら閉じる、画像自動表示の場合は画像を取得
   useEffect(() => {
@@ -100,21 +113,11 @@ export const DisplayQuizSection = ({
       setImageUrl && setImageUrl('');
 
       // 自動画像表示がONで、画像ファイル名がある場合は自動的に画像を取得
-      if (autoDisplayImage && getQuizResponseData.img_file && setImageUrl) {
-        void (async () => {
-          setMessage({ message: '画像取得中...', messageColor: '#d3d3d3', isDisplay: true });
-          const result = await getImageOfQuizAPI({
-            getImageOfQuizRequestData: { fileName: getQuizResponseData.img_file || '' }
-          });
-          setMessage(result.message);
-          if (result.result) {
-            const res = result.result as GetImageOfQuizAPIResponseDto;
-            setImageUrl(res.imageUrl);
-          }
-        })();
+      if (autoDisplayImage && currentImageFile) {
+        void displayImage(currentImageFile);
       }
     }
-  }, [getQuizResponseData.quiz_sentense, getQuizResponseData.img_file, autoDisplayImage, setImageUrl, setMessage]);
+  }, [getQuizResponseData.quiz_sentense, currentImageFile, autoDisplayImage, displayImage, setImageUrl]);
 
   return (
     <>
@@ -123,19 +126,8 @@ export const DisplayQuizSection = ({
           <div className="flex items-center justify-between mb-2">
             <Typography variant="h5" component="h2" className="flex items-center justify-start h-full">
               問題
-              {/**TODO このアイコンをコンポーネント化する　検索テーブルの方でも同じの使ってるから */}
               {displayQuiz.file_num !== -1 && displayQuiz.quiz_num !== -1 && (
-                <IconButton
-                  aria-label={`${displayQuiz.file_num}-${displayQuiz.quiz_num}`}
-                  onClick={() => {
-                    void router.push({
-                      pathname: '/quizzer/editQuiz',
-                      query: { file_num: displayQuiz.file_num, quiz_num: displayQuiz.quiz_num }
-                    });
-                  }}
-                >
-                  <EditIcon />
-                </IconButton>
+                <EditQuizIconButton fileNum={displayQuiz.file_num} quizNum={displayQuiz.quiz_num} />
               )}
             </Typography>
             <div className="flex gap-4">
@@ -161,7 +153,7 @@ export const DisplayQuizSection = ({
               />
             </div>
           </div>
-          <DisplaySentence checked={getQuizResponseData.checked} sentence={displayQuiz.quiz_sentense} />
+          <DisplaySentence checked={checked} sentence={displayQuiz.quiz_sentense} />
           {imageUrl && (
             // 取得した画像のURLはサイズが不定で、静的エクスポート(output: 'export')では画像最適化も使えないため<img>を使う
             // eslint-disable-next-line @next/next/no-img-element
@@ -229,19 +221,39 @@ export const DisplayQuizSection = ({
                   getQuizResponseData
                 });
                 setMessage(result.message);
-                // TODO 成功時の判定法
-                result.isSuccess &&
-                  setQuizResponseData &&
-                  setQuizResponseData((prev) => ({
-                    ...prev,
-                    checked: prev.checked !== undefined && !prev.checked
-                    // checked: result.result ? (result.result as GetQuizApiResponseDto).checked : false
-                  }));
+                if (result.isSuccess) {
+                  onCheckReversed(getQuizResponseData.id);
+                }
               }}
+            />
+            {/* 正解・不正解（押すと次の問題に進む）と押し間違えないよう、枠線だけのボタンにする */}
+            <Button
+              label={currentImageFile ? '画像を探して差し替え' : '画像を探して登録'}
+              attr={'button-array'}
+              variant="outlined"
+              color="info"
+              disabled={getQuizResponseData.quiz_num === -1 || !onImageRegistered}
+              onClick={() => setImageSearchOpen(true)}
             />
           </CardContent>
         </Collapse>
       </Card>
+      {/* 開いた時に検索を始めるので、開いている間だけ描画する */}
+      {imageSearchOpen && (
+        <ImageSearchModal
+          isOpen={imageSearchOpen}
+          setIsOpen={setImageSearchOpen}
+          quizId={getQuizResponseData.id}
+          quizSentence={getQuizResponseData.quiz_sentense}
+          answer={getQuizResponseData.answer}
+          hasImage={!!currentImageFile}
+          onRegistered={(fileName) => {
+            onImageRegistered?.(getQuizResponseData.id, fileName);
+            // 登録できたことが分かるよう、自動表示の設定にかかわらずすぐ表示する
+            void displayImage(fileName, { keepMessage: true });
+          }}
+        />
+      )}
     </>
   );
 };

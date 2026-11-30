@@ -12,20 +12,6 @@ export interface GetEnglishWordTestDataAPIRequestDto {
   word_type?: 'all' | 'word' | 'phrase'
 }
 
-//API側で受け取った時のDTO（Pipeで上に変換する）
-export interface GetEnglishWordTestDataAPIRequestReceivedDto {
-  format: 'random' | 'lru' | 'review'
-  source?: string
-  checked?: string
-  startDate?: string
-  endDate?: string
-  min_rate?: string
-  max_rate?: string
-  result_from?: string
-  result_to?: string
-  word_type?: string
-}
-
 // 英単語テストデータ取得APIレスポンス型
 export interface GetEnglishWordTestDataAPIResponseDto extends FourChoiceData {
   total?: number

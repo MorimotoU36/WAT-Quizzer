@@ -1,4 +1,4 @@
-import { CardContent, CardHeader } from '@mui/material';
+import { SettingsCardItem } from '../settingsCardItem/SettingsCardItem';
 import { TextField } from '@/components/ui-elements/textField/TextField';
 import { Button } from '@/components/ui-elements/button/Button';
 import type { Message } from 'quizzer-lib';
@@ -9,9 +9,11 @@ import React from 'react';
 
 interface AddFileSectionProps {
   setMessage: React.Dispatch<React.SetStateAction<Message>>;
+  // ファイルを追加した後に呼ぶ
+  onFileAdded?: () => Promise<void> | void;
 }
 
-export const AddFileSection = ({ setMessage }: AddFileSectionProps) => {
+export const AddFileSection = ({ setMessage, onFileAdded }: AddFileSectionProps) => {
   const [fileName, setFileName] = useState<string>('');
 
   const addFile = async () => {
@@ -27,15 +29,15 @@ export const AddFileSection = ({ setMessage }: AddFileSectionProps) => {
       }
     });
     setMessage(result.message);
+    if (result.isSuccess) {
+      await onFileAdded?.();
+    }
   };
 
   return (
-    <>
-      <CardHeader subheader="ファイル新規追加" />
-      <CardContent className="flex w-full">
-        <TextField label="新規ファイル名" setStater={setFileName} className={['flex']} />
-        <Button label="追加" variant="contained" attr="after-inline" onClick={async (e) => await addFile()} />
-      </CardContent>
-    </>
+    <SettingsCardItem subheader="ファイル新規追加" className="flex w-full">
+      <TextField label="新規ファイル名" setStater={setFileName} className={['flex']} />
+      <Button label="追加" variant="contained" attr="after-inline" onClick={async (e) => await addFile()} />
+    </SettingsCardItem>
   );
 };

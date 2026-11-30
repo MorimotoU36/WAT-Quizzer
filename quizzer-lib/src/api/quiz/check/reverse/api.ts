@@ -1,16 +1,19 @@
-import type { GetQuizApiResponseDto } from '../..'
+import type {
+  GetQuizApiResponseDto,
+  QuizApiResponseDto,
+  ReverseCheckQuizAPIRequestDto
+} from '../..'
 import { errorMessage, MESSAGES, successMessage } from '../../../../..'
 import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { post } from '../../..'
+import { post, onSuccess } from '../../..'
 
-interface ReverseCheckQuizButtonProps {
-  // TODO GetQuizApiResponseDto?? CheckQuizAPIRequestDto使え
+interface ReverseCheckQuizAPIProps {
   getQuizResponseData: GetQuizApiResponseDto
 }
 
 export const reverseCheckQuizAPI = async ({
   getQuizResponseData
-}: ReverseCheckQuizButtonProps): Promise<ApiResult> => {
+}: ReverseCheckQuizAPIProps): Promise<ApiResult> => {
   if (getQuizResponseData.file_num === -1) {
     return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00001) }
   } else if (getQuizResponseData.quiz_num === -1) {
@@ -22,27 +25,24 @@ export const reverseCheckQuizAPI = async ({
     return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00008) }
   }
 
+  const requestData: ReverseCheckQuizAPIRequestDto = {
+    quiz_id: getQuizResponseData.id
+  }
   const result = await post(
     '/quiz/check',
-    {
-      quiz_id: getQuizResponseData.id
-    },
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        const result: GetQuizApiResponseDto = data.body as GetQuizApiResponseDto
-        return {
-          message: successMessage(
-            result.checked
-              ? MESSAGES.SUCCESS.MSG00006
-              : MESSAGES.SUCCESS.MSG00007,
-            String(getQuizResponseData.quiz_num)
-          ),
-          result
-        }
-      } else {
-        return { message: errorMessage(MESSAGES.ERROR.MSG00004) }
+    requestData,
+    onSuccess((data: ProcessingApiReponse) => {
+      const result = data.body as QuizApiResponseDto
+      return {
+        message: successMessage(
+          result.checked
+            ? MESSAGES.SUCCESS.MSG00006
+            : MESSAGES.SUCCESS.MSG00007,
+          String(getQuizResponseData.quiz_num)
+        ),
+        result
       }
-    }
+    })
   )
   return result
 }

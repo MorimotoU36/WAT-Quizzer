@@ -1,7 +1,9 @@
 import type { AddQuizApiResponseDto } from '../../../../..'
-import { errorMessage, MESSAGES, successMessage } from '../../../../..'
+import { MESSAGES, successMessage } from '../../../../..'
 import type { ApiResult, ProcessingApiReponse } from '../../..'
-import { del } from '../../..'
+import { clearQuizFileListCache } from '../list'
+import { del, onSuccess, validateRequest } from '../../..'
+import { deleteQuizFileApiRequestSchema } from './schema'
 import type { DeleteQuizFileApiRequest } from './dto'
 
 interface DeleteQuizFileAPIProps {
@@ -11,25 +13,30 @@ interface DeleteQuizFileAPIProps {
 export const deleteQuizFileAPI = async ({
   deleteQuizFileApiRequest
 }: DeleteQuizFileAPIProps): Promise<ApiResult> => {
+  // ファイル未選択(-1)なら送らない
+  const invalid = validateRequest(
+    deleteQuizFileApiRequestSchema,
+    deleteQuizFileApiRequest,
+    () => MESSAGES.ERROR.MSG00001
+  )
+  if (invalid) return invalid
+
   const result = await del(
     '/quiz/file',
     {
       ...deleteQuizFileApiRequest
     },
-    (data: ProcessingApiReponse) => {
-      if (data.status === 200 || data.status === 201) {
-        const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
-        return {
-          message: successMessage(
-            MESSAGES.SUCCESS.MSG00013,
-            String(deleteQuizFileApiRequest.file_id)
-          ),
-          result
-        }
-      } else {
-        return { message: errorMessage(MESSAGES.ERROR.MSG00004) }
+    onSuccess((data: ProcessingApiReponse) => {
+      const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
+      clearQuizFileListCache()
+      return {
+        message: successMessage(
+          MESSAGES.SUCCESS.MSG00013,
+          String(deleteQuizFileApiRequest.file_id)
+        ),
+        result
       }
-    }
+    })
   )
   return result
 }

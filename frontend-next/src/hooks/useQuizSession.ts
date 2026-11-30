@@ -2,7 +2,7 @@ import { useCallback, useReducer } from 'react';
 import { useSetRecoilState } from 'recoil';
 import { messageState } from '@/atoms/Message';
 import type { GetQuizAPIRequestDto, GetQuizApiResponseDto, GetQuizMethod } from 'quizzer-lib';
-import { initGetQuizResponseData } from 'quizzer-lib';
+import { initGetQuizResponseData, shuffleArray } from 'quizzer-lib';
 import { getQuizAPI, clearQuizAPI, failQuizAPI } from '@/utils/api-wrapper';
 import { initialQuizSessionState, quizSessionReducer } from './quizSession/reducer';
 
@@ -10,6 +10,8 @@ export interface StartQuizSessionParams {
   getQuizRequestData: GetQuizAPIRequestDto;
   getQuizMethod: GetQuizMethod;
   count: number;
+  // 取得した問題の出題順をランダムに並び替えるか
+  shuffle: boolean;
 }
 
 // 出題設定の条件・出題形式・出題数からN問取得し、1問ずつ出題〜正解不正解登録〜次の問題へ進めるセッションを管理するフック
@@ -19,7 +21,12 @@ export const useQuizSession = () => {
 
   // 出題設定の内容を元に条件に合う問題をcount件取得し、出題を開始する
   const startSession = useCallback(
-    async ({ getQuizRequestData, getQuizMethod, count }: StartQuizSessionParams): Promise<GetQuizApiResponseDto[]> => {
+    async ({
+      getQuizRequestData,
+      getQuizMethod,
+      count,
+      shuffle
+    }: StartQuizSessionParams): Promise<GetQuizApiResponseDto[]> => {
       setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
       const result = await getQuizAPI({
         getQuizRequestData: { ...getQuizRequestData, count },
@@ -27,8 +34,10 @@ export const useQuizSession = () => {
       });
       setMessage(result.message);
       const quizzes = Array.isArray(result.result) ? (result.result as GetQuizApiResponseDto[]) : [];
-      dispatch({ type: 'START', queue: quizzes });
-      return quizzes;
+      // シャッフル指定時は、取得した問題の中で出題順だけを並び替える（どの問題を取得するかは変えない）
+      const queue = shuffle ? shuffleArray(quizzes) : quizzes;
+      dispatch({ type: 'START', queue });
+      return queue;
     },
     [setMessage]
   );
@@ -54,6 +63,16 @@ export const useQuizSession = () => {
     [state.queue, state.currentIndex, state.status, setMessage]
   );
 
+  // チェックの登録に成功した問題のチェック状態を反転する
+  const reverseChecked = useCallback((quizId: number) => {
+    dispatch({ type: 'REVERSE_CHECKED', quizId });
+  }, []);
+
+  // 画像の登録に成功した問題の画像ファイル名を記録する（以降の画像の自動表示で使う）
+  const imageRegistered = useCallback((quizId: number, fileName: string) => {
+    dispatch({ type: 'SET_IMAGE_FILE', quizId, fileName });
+  }, []);
+
   // 全問終わる前に出題を終了し、それまでの解答結果で終了画面を表示する
   const finishSession = useCallback(() => {
     dispatch({ type: 'FINISH' });
@@ -64,9 +83,13 @@ export const useQuizSession = () => {
     dispatch({ type: 'RESET' });
   }, []);
 
+  const currentQuiz = state.queue[state.currentIndex] ?? initGetQuizResponseData;
+
   return {
     status: state.status,
-    currentQuiz: state.queue[state.currentIndex] ?? initGetQuizResponseData,
+    currentQuiz,
+    currentChecked: state.checkedByQuizId[currentQuiz.id] ?? currentQuiz.checked,
+    currentImageFile: state.imageFileByQuizId[currentQuiz.id] ?? currentQuiz.img_file ?? null,
     currentIndex: state.currentIndex,
     totalCount: state.queue.length,
     correctCount: state.correctCount,
@@ -74,6 +97,8 @@ export const useQuizSession = () => {
     results: state.results,
     startSession,
     answer,
+    reverseChecked,
+    imageRegistered,
     finishSession,
     resetSession
   };

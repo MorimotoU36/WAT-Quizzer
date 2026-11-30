@@ -5,26 +5,23 @@ import React from 'react';
 
 export interface CheckboxGroupProps {
   checkboxProps: CheckboxProps[];
-  setQueryofQuizStater?: (value: string, checked: boolean) => void;
+  onChange?: (value: string, checked: boolean) => void;
   label?: string;
 }
 
-export const CheckboxGroup = ({ checkboxProps, setQueryofQuizStater, label }: CheckboxGroupProps) => {
+export const CheckboxGroup = ({ checkboxProps, onChange, label }: CheckboxGroupProps) => {
   // チェックボックスの選択変更時の処理
   const handleCheck = (event: React.ChangeEvent<HTMLInputElement>) => {
     const value = (event.target as HTMLInputElement).value;
     const checked = (event.target as HTMLInputElement).checked;
-    if (setQueryofQuizStater) {
-      setQueryofQuizStater(value, checked);
+    if (onChange) {
+      onChange(value, checked);
     }
   };
 
-  // TODO コンポーネントにForGroupを入れるべきか否か　他はないものもあるから全部統一したい
   return (
     <FormGroup row className="inline-flex flex-wrap gap-2 items-center">
-      <FormLabel className="mr-4" id="demo-row-checkbox-buttons-group-section-label">
-        {label}
-      </FormLabel>
+      <FormLabel className="mr-4">{label}</FormLabel>
       {checkboxProps.map((x) => (
         <Checkbox key={x.value} onChange={handleCheck} {...x} />
       ))}

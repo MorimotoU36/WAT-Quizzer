@@ -1,5 +1,5 @@
-// 英単語サブ出典削除APIリクエスト型
-export interface DeleteWordSourceAPIRequestDto {
-  word_id: number
-  source_id: number
-}
+import type { z } from 'zod'
+import type { deleteWordSourceAPIRequestSchema } from './schema'
+
+// 英単語出典削除APIリクエスト型
+export type DeleteWordSourceAPIRequestDto = z.infer<typeof deleteWordSourceAPIRequestSchema>

@@ -1,7 +1,8 @@
-// リストからランダムにx個要素を取り出す
+// リストからランダムにx個要素を取り出す（取り出した要素の並びもランダム）
 export const getRandomElementsFromArray = <T>(arr: T[], n: number) => {
+  // 全件取り出す場合も、元の並び（DBの取得順など）のまま返さず並び替える
   if (n >= arr.length) {
-    return arr
+    return shuffleArray(arr)
   }
 
   const extractArr: T[] = []
@@ -17,6 +18,16 @@ export const getRandomElementsFromArray = <T>(arr: T[], n: number) => {
   }
 
   return extractArr
+}
+
+// 配列をランダムに並び替えた新しい配列を返す（Fisher–Yates、どの並びも同じ確率になる）
+export const shuffleArray = <T>(arr: T[]): T[] => {
+  const result = [...arr]
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[result[i], result[j]] = [result[j], result[i]]
+  }
+  return result
 }
 
 // リストからランダムに1個要素を取り出す

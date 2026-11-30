@@ -1,7 +1,7 @@
-import type { AddQuizApiResponseDto } from '../../../..'
 import { errorMessage, MESSAGES, successMessage } from '../../../..'
-import type { ApiResult, ProcessingApiReponse } from '../..'
-import { del } from '../..'
+import type { ApiResult, ProcessingApiReponse, QuizApiResponseDto } from '../..'
+import { del, validateRequest } from '../..'
+import { deleteQuizAPIRequestSchema } from './schema'
 import type { DeleteQuizAPIRequestDto } from './dto'
 
 interface DeleteQuizAPIProps {
@@ -10,14 +10,13 @@ interface DeleteQuizAPIProps {
 export const deleteQuiz = async ({
   deleteQuizAPIRequestData
 }: DeleteQuizAPIProps): Promise<ApiResult> => {
-  if (
-    !deleteQuizAPIRequestData.file_num ||
-    !deleteQuizAPIRequestData.quiz_num ||
-    deleteQuizAPIRequestData.file_num === -1 ||
-    deleteQuizAPIRequestData.quiz_num === -1
-  ) {
-    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00009) }
-  }
+  // ファイル・問題番号が未指定(-1)なら、削除する問題を取得していない
+  const invalid = validateRequest(
+    deleteQuizAPIRequestSchema,
+    deleteQuizAPIRequestData,
+    () => MESSAGES.ERROR.MSG00009
+  )
+  if (invalid) return invalid
 
   const result = await del(
     '/quiz',
@@ -26,7 +25,7 @@ export const deleteQuiz = async ({
     },
     (data: ProcessingApiReponse) => {
       if (data.status === 200) {
-        const result: AddQuizApiResponseDto = data.body as AddQuizApiResponseDto
+        const result = data.body as QuizApiResponseDto
         return {
           message: successMessage(
             MESSAGES.SUCCESS.MSG00009,

@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { FormControl, FormGroup, TextField as MuiTextField } from '@mui/material';
 import { TextField } from '@/components/ui-elements/textField/TextField';
 import { RangeSliderSection } from '@/components/ui-parts/card-contents/rangeSliderSection/RangeSliderSection';
-import type { GetQuizApiResponseDto, PullDownOptionDto, SearchQuizAPIRequestDto } from 'quizzer-lib';
+import type { PullDownOptionDto, SearchQuizAPIRequestDto, SearchQuizResultDto } from 'quizzer-lib';
 import { initSearchQuizRequestData, SEARCH_LIMITS } from 'quizzer-lib';
 import { searchQuizAPI } from '@/utils/api-wrapper';
 import { useSetRecoilState } from 'recoil';
 import { messageState } from '@/atoms/Message';
 import { Button } from '@/components/ui-elements/button/Button';
-import type { GridRowsProp } from '@mui/x-data-grid';
+import type { QuizSearchRow } from '@/constants/contents/table/quizzer';
 import { CheckboxGroup } from '@/components/ui-parts/checkboxGroup/CheckboxGroup';
 import { Checkbox } from '@/components/ui-elements/checkBox/CheckBox';
 import { QuizFilePullDown } from '@/components/ui-elements/pullDown/quizFilePullDown/QuizFilePullDown';
@@ -16,41 +16,25 @@ import { useQuizFormatList } from '@/hooks/useQuizFormatList';
 import { useSelectedFileChange } from '@/hooks/useSelectedFileChange';
 import { getCategoryListOptions } from '@/utils/getCategoryListOptions';
 import { CategoryConditionInput } from '@/components/ui-parts/categoryConditionInput/CategoryConditionInput';
+import { loadSavedSearchQuizRequestData, SEARCH_QUIZ_STORAGE_KEY } from '@/utils/savedSearchQuizRequestData';
 
 // カテゴリ条件のキー（AND:すべて含む / NOT:含まない）
 const CATEGORY_CONDITION_KEYS = ['category_and', 'category_not'] as const;
 type CategoryConditionKey = (typeof CATEGORY_CONDITION_KEYS)[number];
 
-// 旧形式（category: 単一の文字列）で保存された検索条件を、AND条件に変換する
-const migrateSavedSearchQuizRequestData = (
-  saved: SearchQuizAPIRequestDto & { category?: string }
-): SearchQuizAPIRequestDto => {
-  const { category, ...rest } = saved;
-  return {
-    ...rest,
-    category_and: rest.category_and ?? (category && category !== '-1' ? [category] : []),
-    category_not: rest.category_not ?? []
-  };
-};
-
-const toSearchResultRows = (quizzes: GetQuizApiResponseDto[]) =>
+const toSearchResultRows = (quizzes: SearchQuizResultDto[]): QuizSearchRow[] =>
   quizzes.map((x) => {
     return {
       ...x,
-      category: x.quiz_category
-        ? x.quiz_category
-            .filter((x) => !x.deleted_at)
-            .map((x) => x.category)
-            .join(',')
-        : '',
-      format_name: x.quiz_format ? x.quiz_format.name.replace('問題', '') : '',
-      accuracy_rate: x.quiz_statistics_view ? +x.quiz_statistics_view.accuracy_rate : NaN,
+      category: x.quiz_category.map((c) => c.category).join(','),
+      format_name: x.quiz_format.name.replace('問題', ''),
+      accuracy_rate: x.quiz_statistics_view.accuracy_rate,
       explanation: x.quiz_explanation?.explanation ?? ''
     };
   });
 
 interface SearchQueryFormProps {
-  setSearchResult: React.Dispatch<React.SetStateAction<GridRowsProp>>;
+  setSearchResult: React.Dispatch<React.SetStateAction<QuizSearchRow[]>>;
   setTotalCount: React.Dispatch<React.SetStateAction<number | undefined>>;
 }
 
@@ -63,9 +47,6 @@ export const SearchQueryForm = ({ setSearchResult, setTotalCount }: SearchQueryF
   // sessionStorageからの復元が済んだか（済む前に初期値で上書き保存しないため）
   const [isRestored, setIsRestored] = useState(false);
 
-  // セッションストレージキー
-  const STORAGE_KEY = 'searchQuizRequestData';
-
   const runSearch = useCallback(
     async (requestData: SearchQuizAPIRequestDto) => {
       setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
@@ -73,7 +54,7 @@ export const SearchQueryForm = ({ setSearchResult, setTotalCount }: SearchQueryF
       setMessage(result.message);
       setTotalCount(result.total);
       if (result.result) {
-        setSearchResult(toSearchResultRows(result.result as GetQuizApiResponseDto[]));
+        setSearchResult(toSearchResultRows(result.result as SearchQuizResultDto[]));
       }
     },
     [setMessage, setSearchResult, setTotalCount]
@@ -81,26 +62,21 @@ export const SearchQueryForm = ({ setSearchResult, setTotalCount }: SearchQueryF
 
   // 初期化・復元・自動検索
   useEffect(() => {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
+    const saved = loadSavedSearchQuizRequestData();
     // sessionStorageから検索条件を復元するため(サーバー側では読めないのでマウント後に行う)、effect内でstateを更新する
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsRestored(true);
     if (saved) {
-      try {
-        const parsed = migrateSavedSearchQuizRequestData(JSON.parse(saved));
-        setSearchQuizRequestData(parsed);
-        // file_numが有効な場合のみカテゴリリストも取得
-        if (parsed.file_num !== -1) {
-          void (async () => {
-            const { pullDownOption } = await getCategoryListOptions(String(parsed.file_num));
-            setCategorylistoption(pullDownOption);
-          })();
+      setSearchQuizRequestData(saved);
+      // file_numが有効な場合のみカテゴリリストも取得
+      if (saved.file_num !== -1) {
+        void (async () => {
+          const { pullDownOption } = await getCategoryListOptions(String(saved.file_num));
+          setCategorylistoption(pullDownOption);
+        })();
 
-          // 自動検索
-          void runSearch(parsed);
-        }
-      } catch (e) {
-        // パース失敗時は何もしない
+        // 自動検索
+        void runSearch(saved);
       }
     }
   }, [runSearch]);
@@ -108,7 +84,7 @@ export const SearchQueryForm = ({ setSearchResult, setTotalCount }: SearchQueryF
   // 検索条件が変わったらsessionStorageに保存（ファイル選択など、どの入力経路からの変更も漏らさないよう一箇所で行う）
   useEffect(() => {
     if (!isRestored) return;
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(searchQuizRequestData));
+    sessionStorage.setItem(SEARCH_QUIZ_STORAGE_KEY, JSON.stringify(searchQuizRequestData));
   }, [isRestored, searchQuizRequestData]);
 
   // カテゴリリストが更新されたとき、リストに含まれないカテゴリを各条件から取り除く
@@ -255,7 +231,7 @@ export const SearchQueryForm = ({ setSearchResult, setTotalCount }: SearchQueryF
                     checked: !!(searchQuizRequestData.format_id && searchQuizRequestData.format_id[String(x.id)])
                   };
                 })}
-                setQueryofQuizStater={(checkBoxValue, checked) => {
+                onChange={(checkBoxValue, checked) => {
                   const setData = {
                     ...searchQuizRequestData,
                     format_id: {

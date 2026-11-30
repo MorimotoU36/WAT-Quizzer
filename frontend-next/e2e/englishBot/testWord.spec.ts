@@ -11,14 +11,31 @@ test.describe('englishBot / 英単語テスト', () => {
     await page.goto('/englishBot/testWord/');
   });
 
+  test('ラジオボタンのグループがラベルで識別できる', async ({ page }) => {
+    for (const name of ['テスト：', '単語種別：', 'テスト形式：']) {
+      await expect(page.getByRole('radiogroup', { name })).toBeVisible();
+    }
+  });
+
+  test('テストの対象を単語と例文で切り替えられる', async ({ page }) => {
+    const randomWordButton = page.getByRole('button', { name: 'Random Word' });
+    await expect(randomWordButton).toBeVisible();
+
+    await page.getByRole('radio', { name: 'Example', exact: true }).check();
+    await expect(randomWordButton).toBeHidden();
+
+    await page.getByRole('radio', { name: 'Word', exact: true }).check();
+    await expect(randomWordButton).toBeVisible();
+  });
+
   test('単語を出題し、答えを確認して正解を登録できる', async ({ page, api }) => {
     const answerButton = page.getByRole('button', { name: '答え' });
     await expect(answerButton).toBeHidden();
 
     await page.getByRole('button', { name: 'Random Word' }).click();
 
-    expect(api.requests('GET', '/english/word/test')[0].query).toMatchObject({ format: 'random' });
     await expect(page.getByText('対象単語数：全120件')).toBeVisible();
+    expect(api.requests('GET', '/english/word/test')[0].query).toMatchObject({ format: 'random' });
     await expect(page.getByText('abandon')).toBeVisible();
 
     await answerButton.click();
@@ -59,6 +76,13 @@ test.describe('englishBot / 英単語テスト', () => {
     expect(api.requests('GET', '/english/word/test')[0].query).toMatchObject({ format: 'lru', source: '1' });
   });
 
+  test('REVIEWで出題すると、format=reviewでAPIが呼ばれる', async ({ page, api }) => {
+    await page.getByRole('button', { name: 'REVIEW' }).click();
+
+    await expect(page.getByText('abandon')).toBeVisible();
+    expect(api.requests('GET', '/english/word/test')[0].query).toMatchObject({ format: 'review' });
+  });
+
   test('出典が1件だけでも選択できる', async ({ page, api }) => {
     api.on('GET', '/english/source', { json: [sources[1]] });
     await page.reload();
@@ -67,6 +91,7 @@ test.describe('englishBot / 英単語テスト', () => {
     await page.getByRole('option', { name: sources[1].name }).click();
     await page.getByRole('button', { name: 'Random Word' }).click();
 
+    await expect.poll(() => api.requests('GET', '/english/word/test').length).toBe(1);
     expect(api.requests('GET', '/english/word/test')[0].query).toMatchObject({ source: String(sources[1].id) });
   });
 

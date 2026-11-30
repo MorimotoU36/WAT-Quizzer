@@ -7,12 +7,6 @@ export interface GetAnswerLogStatisticsAPIRequestDto {
   date_unit?: DateUnit
 }
 
-//API側で受け取った時のDTO（Pipeで上に変換する）
-export interface GetAnswerLogStatisticsAPIRequestReceivedDto {
-  file_num: string
-  date_unit: DateUnit
-}
-
 // quiz/statisticsからの取得結果
 export interface AnswerLogStatisticsApiResponse extends ApiResponse {
   date: string

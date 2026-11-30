@@ -2,7 +2,6 @@ import type { GetWordDetailAPIResponseDto } from 'quizzer-lib';
 import { test, expect } from '../support/fixtures';
 import { mockEnglishMasterData } from '../support/data';
 
-// 詳細ページはビルド時に作られるため、idはe2e/support/build.mjsで作るページの範囲(1〜40)にしておく
 const wordDetail: GetWordDetailAPIResponseDto = {
   id: 7,
   name: 'abandon',
@@ -12,7 +11,7 @@ const wordDetail: GetWordDetailAPIResponseDto = {
     { id: 1, wordmean_id: 1, meaning: '捨てる、見捨てる', partsofspeech: { id: 1, name: '動詞' } },
     { id: 2, wordmean_id: 2, meaning: '自由奔放', partsofspeech: { id: 2, name: '名詞' } }
   ],
-  word_source: [{ source: { id: 1, name: 'TOEIC' } }],
+  word_source: [{ id: 3, source: { id: 1, name: 'TOEIC' } }],
   word_subsource: [{ id: 1, subsource: '公式問題集 Part5', created_at: '2024-01-01T00:00:00Z' }],
   synonym_original: [{ word_id: 7, synonym_word_id: 8, synonym_word: { name: 'desert' } }],
   synonym_word: [],
@@ -27,6 +26,27 @@ test.describe('englishBot / 単語詳細', () => {
     api.on('GET', `/english/word/${wordDetail.id}`, { json: wordDetail });
 
     await page.goto(`/englishBot/detailWord/${wordDetail.id}/`);
+  });
+
+  test('末尾のスラッシュがないURLでも、どのidの単語でも開ける', async ({ page, api }) => {
+    api.on('GET', '/english/word/99999', { json: { ...wordDetail, id: 99999, name: 'zebra' } });
+
+    await page.goto('/englishBot/detailWord/99999');
+
+    await expect(page.getByRole('heading', { level: 1, name: 'zebra' })).toBeVisible();
+  });
+
+  test('API のエラー理由は 4xx なら表示し、5xx なら内部の文言を出さない', async ({ page, api }) => {
+    const toggle = page.getByRole('button', { name: 'チェック反転' });
+
+    api.on('POST', '/english/word/check/toggle', { status: 400, json: { message: '単語が見つかりません' } });
+    await toggle.click();
+    await expect(page.getByText('単語が見つかりません')).toBeVisible();
+
+    api.on('POST', '/english/word/check/toggle', { status: 500, json: { message: 'prisma internal error' } });
+    await toggle.click();
+    await expect(page.getByText('エラー:外部APIとの連携に失敗しました')).toBeVisible();
+    await expect(page.getByText('prisma internal error')).toBeHidden();
   });
 
   test('単語の意味・出典・類義語・対義語が表示される', async ({ page }) => {
@@ -269,7 +289,7 @@ test.describe('englishBot / 単語詳細', () => {
     api.on('GET', `/english/word/${wordDetail.id}`, () => ({
       json:
         api.requests('POST', '/english/word/source').length > 0
-          ? { ...wordDetail, word_source: [{ source: { id: 2, name: '英検準1級' } }] }
+          ? { ...wordDetail, word_source: [{ id: 3, source: { id: 2, name: '英検準1級' } }] }
           : wordDetail
     }));
 
@@ -284,14 +304,14 @@ test.describe('englishBot / 単語詳細', () => {
 
     await expect(page.getByText('英検準1級', { exact: true })).toBeVisible();
     expect(api.requests('POST', '/english/word/source')[0].body).toEqual({
+      id: 3,
       wordId: wordDetail.id,
-      oldSourceId: 1,
-      newSourceId: 2
+      sourceId: 2
     });
     expect(api.requests('GET', `/english/word/${wordDetail.id}`)).toHaveLength(2);
   });
 
-  test('出典を追加すると、oldSourceId=-1で登録APIが呼ばれる', async ({ page, api }) => {
+  test('出典を追加すると、id=-1で登録APIが呼ばれる', async ({ page, api }) => {
     api.on('POST', '/english/word/source', { status: 201, json: {} });
 
     await expect(page.getByRole('heading', { level: 1, name: 'abandon' })).toBeVisible();
@@ -306,9 +326,9 @@ test.describe('englishBot / 単語詳細', () => {
 
     await expect(page.getByRole('combobox', { name: '出典' })).toBeHidden();
     expect(api.requests('POST', '/english/word/source')[0].body).toEqual({
+      id: -1,
       wordId: wordDetail.id,
-      oldSourceId: -1,
-      newSourceId: 2
+      sourceId: 2
     });
     // 単語情報の取り直しは非同期のため、呼ばれるまで待つ
     await expect.poll(() => api.requests('GET', `/english/word/${wordDetail.id}`).length).toBe(2);
@@ -323,7 +343,7 @@ test.describe('englishBot / 単語詳細', () => {
     await page.getByRole('button', { name: '出典削除' }).click();
 
     await expect(page.getByRole('combobox', { name: '出典' })).toBeHidden();
-    expect(api.requests('DELETE', '/english/word/source')[0].body).toEqual({ word_id: wordDetail.id, source_id: 1 });
+    expect(api.requests('DELETE', '/english/word/source')[0].body).toEqual({ id: 3 });
     // 単語情報の取り直しは非同期のため、呼ばれるまで待つ
     await expect.poll(() => api.requests('GET', `/english/word/${wordDetail.id}`).length).toBe(2);
   });
@@ -423,5 +443,18 @@ test.describe('englishBot / 単語詳細', () => {
       synonymWordName: 'forsake'
     });
     expect(api.requests('GET', `/english/word/${wordDetail.id}`)).toHaveLength(2);
+  });
+
+  test('類義語・語源名を入力せずに追加すると、エラーを表示してAPIを呼ばない', async ({ page, api }) => {
+    await page.getByRole('button', { name: '類義語追加' }).click();
+    await page.getByRole('button', { name: '類義語追加' }).last().click();
+    await expect(page.getByText('エラー:類義語を入力してください')).toBeVisible();
+
+    await page.getByRole('button', { name: '語源紐付け' }).click();
+    await page.getByRole('button', { name: '語源紐付け' }).last().click();
+    await expect(page.getByText('エラー:語源名を入力してください')).toBeVisible();
+
+    expect(api.requests('POST', '/english/word/synonym')).toHaveLength(0);
+    expect(api.requests('POST', '/english/word/etymology/link')).toHaveLength(0);
   });
 });

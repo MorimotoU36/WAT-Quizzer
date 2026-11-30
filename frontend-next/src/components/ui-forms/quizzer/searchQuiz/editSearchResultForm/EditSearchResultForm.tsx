@@ -5,6 +5,7 @@ import { useSetRecoilState } from 'recoil';
 import { messageState } from '@/atoms/Message';
 import { addCategoryToQuizAPI, checkOffQuizAPI, checkOnQuizAPI, deleteCategoryOfQuizAPI } from '@/utils/api-wrapper';
 import { expandCategoriesWithAncestors } from '@/utils/categoryUtils';
+import { loadSavedSearchQuizRequestData } from '@/utils/savedSearchQuizRequestData';
 
 interface EditSearchResultFormProps {
   checkedIdList: number[];
@@ -43,19 +44,12 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
       return;
     }
 
-    // sessionStorageからfile_numを取得して親カテゴリも含めて展開
+    // sessionStorageに保存された検索条件のfile_numで、親カテゴリも含めて展開
     let categoriesToRegister = [changedCategory];
-    try {
-      const saved = sessionStorage.getItem('searchQuizRequestData');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        const fileNum = parsed.file_num ?? -1;
-        if (fileNum !== -1) {
-          categoriesToRegister = await expandCategoriesWithAncestors([changedCategory], fileNum);
-        }
-      }
-    } catch (e) {
-      // 取得失敗時は指定カテゴリのみ登録
+    const fileNum = loadSavedSearchQuizRequestData()?.file_num ?? -1;
+    if (fileNum !== -1) {
+      // 親子関係の取得に失敗した場合は指定カテゴリのみ返る
+      categoriesToRegister = await expandCategoriesWithAncestors([changedCategory], fileNum);
     }
 
     const chunks = chunkArray(checkedIdList, BATCH_SIZE);
@@ -64,7 +58,7 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
         setMessage({ message: `通信中... (${i + 1}/${chunks.length})`, messageColor: '#d3d3d3', isDisplay: true });
         const result = await addCategoryToQuizAPI({
           addCategoryToQuizRequestData: {
-            quiz_id: chunks[i].map(String).join(','),
+            quiz_ids: chunks[i],
             category
           }
         });
@@ -101,8 +95,8 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
     for (let i = 0; i < chunks.length; i++) {
       setMessage({ message: `通信中... (${i + 1}/${chunks.length})`, messageColor: '#d3d3d3', isDisplay: true });
       const result = await deleteCategoryOfQuizAPI({
-        deleteCategoryToQuizRequestData: {
-          quiz_id: chunks[i].map(String).join(','),
+        deleteCategoryOfQuizRequestData: {
+          quiz_ids: chunks[i],
           category: changedCategory
         }
       });
@@ -131,7 +125,7 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
     for (let i = 0; i < chunks.length; i++) {
       setMessage({ message: `通信中... (${i + 1}/${chunks.length})`, messageColor: '#d3d3d3', isDisplay: true });
       const result = await checkOnQuizAPI({
-        checkQuizRequestData: { quiz_id: chunks[i].map(String).join(',') }
+        checkQuizRequestData: { quiz_ids: chunks[i] }
       });
       if (!result.isSuccess) {
         setMessage({ ...result.message });
@@ -158,7 +152,7 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
     for (let i = 0; i < chunks.length; i++) {
       setMessage({ message: `通信中... (${i + 1}/${chunks.length})`, messageColor: '#d3d3d3', isDisplay: true });
       const result = await checkOffQuizAPI({
-        checkQuizRequestData: { quiz_id: chunks[i].map(String).join(',') }
+        checkQuizRequestData: { quiz_ids: chunks[i] }
       });
       if (!result.isSuccess) {
         setMessage({ ...result.message });
@@ -216,7 +210,7 @@ export const EditSearchResultForm = ({ checkedIdList, setCheckedIdList }: EditSe
             label={'✅をつける'}
             variant="contained"
             color="primary"
-            disabled={checkedIdList.length === 0} // TODO 応用問題検索結果からチェック機能つける
+            disabled={checkedIdList.length === 0}
             onClick={async (e) => await checkedToSelectedQuiz()}
           ></Button>
         </FormControl>

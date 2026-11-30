@@ -3,7 +3,8 @@ import type {
   WordSummaryApiResponse,
   CategoryParentChildAPIResponseDto,
   CategoryQuizCountDto,
-  RecommendedCategoryDto
+  RecommendedCategoryDto,
+  SearchQuizResultDto
 } from 'quizzer-lib';
 import {
   errorMessage,
@@ -22,7 +23,7 @@ import {
 
 // モック用のAPI関数群
 export const mockGetQuizAPI = async (params: any): Promise<ApiResult> => {
-  // 問題を返す（通常取得以外はランダム） TODO チェック済とか問題種別とかカテゴリに対応する？
+  // 問題を返す（通常取得以外はランダム）。チェック済・問題種別・カテゴリでの絞り込みはしない
   const quizList = quizMockData.filter((quiz) => quiz.file_num === params.getQuizRequestData.file_num);
   const count = params.getQuizRequestData.count;
 
@@ -31,7 +32,7 @@ export const mockGetQuizAPI = async (params: any): Promise<ApiResult> => {
     const quizzes = [...quizList].sort(() => Math.random() - 0.5).slice(0, count);
     return {
       isSuccess: true,
-      message: successMessage(MESSAGES.SUCCESS.MSG00015, String(quizzes.length)),
+      message: successMessage(MESSAGES.SUCCESS.MSG00028, String(quizzes.length), quizList.length.toLocaleString()),
       result: quizzes,
       total: quizList.length
     };
@@ -87,7 +88,23 @@ export const mockSearchQuizAPI = async (params: any): Promise<ApiResult> => {
       messageColor: 'success.light',
       isDisplay: true
     },
-    result: searchResults,
+    // 検索APIと同じ形（問題形式名・正答率・カテゴリ名付き）にする
+    result: searchResults.map(
+      (quiz): SearchQuizResultDto => ({
+        id: quiz.id,
+        file_num: quiz.file_num,
+        quiz_num: quiz.quiz_num,
+        quiz_sentense: quiz.quiz_sentense,
+        answer: quiz.answer,
+        img_file: quiz.img_file ?? undefined,
+        checked: quiz.checked,
+        quiz_format: { name: quizFormatMockData.find((format) => format.id === quiz.format_id)?.name ?? '' },
+        quiz_statistics_view: { accuracy_rate: 0 },
+        quiz_category: quizCategoryMockData
+          .filter((category) => category.quiz_id === quiz.id && !category.deleted_at)
+          .map((category) => ({ category: category.category }))
+      })
+    ),
     total: searchResults.length
   };
 };
@@ -354,7 +371,52 @@ export const mockUploadImageOfQuizAPI = async (params: any): Promise<ApiResult> 
   };
 };
 
-export const mockGetSayingAPI = async (params: any): Promise<ApiResult> => {
+// 画像候補のモック用の画像（外部に通信しないよう、色と番号だけのSVGをdata URLで持つ）
+const mockCandidateImage = (index: number, width: number, height: number) => {
+  const hue = (index * 47) % 360;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+    `<rect width="100%" height="100%" fill="hsl(${hue},60%,75%)"/>` +
+    `<text x="50%" y="50%" font-size="${Math.round(height / 4)}" text-anchor="middle" dominant-baseline="middle">${index + 1}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+};
+
+// 画像の候補検索のモック。追加指示に「なし」を含めると候補0件を返す（見つからない時の表示確認用）
+export const mockSearchImageCandidatesOfQuizAPI = async (params: any): Promise<ApiResult> => {
+  const hint: string = params?.searchImageCandidatesRequestData?.hint ?? '';
+  const candidates = hint.includes('なし')
+    ? []
+    : Array.from({ length: 9 }, (_, i) => ({
+        image_url: `https://example.com/mock/${i + 1}.jpg`,
+        // 元画像のURLは実在しないので、表示にはサムネイル（data URL）を使わせる
+        thumbnail_url: mockCandidateImage(i, i % 3 === 0 ? 320 : 240, i % 3 === 0 ? 180 : 240),
+        source_url: `https://example.com/page/${i + 1}`,
+        caption: i === 4 ? null : `モックの画像候補${i + 1}${hint ? `（${hint}）` : ''}`,
+        signature: `mock-signature-${i + 1}`
+      }));
+  return {
+    isSuccess: true,
+    message:
+      candidates.length > 0
+        ? successMessage(MESSAGES.SUCCESS.MSG00026, String(candidates.length))
+        : errorMessage(MESSAGES.ERROR.MSG00021),
+    result: { candidates }
+  };
+};
+
+// 画像候補の登録のモック
+export const mockImportImageOfQuizAPI = async (params: any): Promise<ApiResult> => {
+  const quizId: number = params?.importImageRequestData?.quiz_id ?? 0;
+  const fileName = `auto_q${quizId}_mock.jpg`;
+  return {
+    isSuccess: true,
+    message: successMessage(MESSAGES.SUCCESS.MSG00027, fileName),
+    result: { fileName }
+  };
+};
+
+export const mockGetRandomSayingAPI = async (): Promise<ApiResult> => {
   // ランダムな格言を返す
   const randomSaying = sayingMockData[Math.floor(Math.random() * sayingMockData.length)];
 
@@ -366,6 +428,26 @@ export const mockGetSayingAPI = async (params: any): Promise<ApiResult> => {
       isDisplay: true
     },
     result: randomSaying
+  };
+};
+
+export const mockGetSayingByIdAPI = async (params: any): Promise<ApiResult> => {
+  const { id } = params.getSayingByIdRequestData;
+  if (!Number.isInteger(id) || id <= 0) {
+    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00014, String(id)) };
+  }
+  const saying = sayingMockData.find((x) => x.id === id);
+  if (!saying) {
+    return { isSuccess: false, message: errorMessage(MESSAGES.ERROR.MSG00003) };
+  }
+  return {
+    isSuccess: true,
+    message: {
+      message: '格言を取得しました',
+      messageColor: 'success.light',
+      isDisplay: true
+    },
+    result: saying
   };
 };
 
@@ -546,7 +628,9 @@ export const mockGetQuizFileStatisticsDataAPI = async (params: any): Promise<Api
       clear: clearCount,
       fail: failCount,
       not_answered: 100 - clearCount - failCount,
-      process_rate: (clearCount / 100) * 100
+      accuracy_rate: clearCount + failCount !== 0 ? (100 * clearCount) / (clearCount + failCount) : 0,
+      // 進捗率は一度でも解答した問題の割合
+      process_rate: clearCount + failCount
     }
   };
 };
@@ -668,7 +752,7 @@ export const mockGetAnswerLogStatisticsDataAPI = async (params: any): Promise<Ap
 export const mockAddCategoryToQuizAPI = async (params: any): Promise<ApiResult> => {
   const { addCategoryToQuizRequestData } = params;
 
-  if (!addCategoryToQuizRequestData.quiz_id || addCategoryToQuizRequestData.quiz_id === '') {
+  if (!addCategoryToQuizRequestData.quiz_ids || addCategoryToQuizRequestData.quiz_ids.length === 0) {
     return {
       isSuccess: false,
       message: errorMessage(MESSAGES.ERROR.MSG00001)
@@ -683,9 +767,9 @@ export const mockAddCategoryToQuizAPI = async (params: any): Promise<ApiResult> 
 };
 
 export const mockDeleteCategoryOfQuizAPI = async (params: any): Promise<ApiResult> => {
-  const { deleteCategoryToQuizRequestData } = params;
+  const { deleteCategoryOfQuizRequestData } = params;
 
-  if (!deleteCategoryToQuizRequestData.quiz_id || deleteCategoryToQuizRequestData.quiz_id === '') {
+  if (!deleteCategoryOfQuizRequestData.quiz_ids || deleteCategoryOfQuizRequestData.quiz_ids.length === 0) {
     return {
       isSuccess: false,
       message: errorMessage(MESSAGES.ERROR.MSG00001)
@@ -702,7 +786,7 @@ export const mockDeleteCategoryOfQuizAPI = async (params: any): Promise<ApiResul
 export const mockCheckOnQuizAPI = async (params: any): Promise<ApiResult> => {
   const { checkQuizRequestData } = params;
 
-  if (!checkQuizRequestData.quiz_id || checkQuizRequestData.quiz_id === '') {
+  if (!checkQuizRequestData.quiz_ids || checkQuizRequestData.quiz_ids.length === 0) {
     return {
       isSuccess: false,
       message: errorMessage(MESSAGES.ERROR.MSG00007)
@@ -719,7 +803,7 @@ export const mockCheckOnQuizAPI = async (params: any): Promise<ApiResult> => {
 export const mockCheckOffQuizAPI = async (params: any): Promise<ApiResult> => {
   const { checkQuizRequestData } = params;
 
-  if (!checkQuizRequestData.quiz_id || checkQuizRequestData.quiz_id === '') {
+  if (!checkQuizRequestData.quiz_ids || checkQuizRequestData.quiz_ids.length === 0) {
     return {
       isSuccess: false,
       message: errorMessage(MESSAGES.ERROR.MSG00007)
@@ -787,7 +871,7 @@ export const mockGetAccuracyRateByCategoryAPI = async (params: any): Promise<Api
   const checked_result = [
     {
       checked: true,
-      count: BigInt(getRandomIntWithRange(5, 50)),
+      count: getRandomIntWithRange(5, 50),
       sum_clear: getRandomIntWithRange(0, 30),
       sum_fail: getRandomIntWithRange(0, 20),
       accuracy_rate: getRandomIntWithRange(0, 100)
@@ -797,7 +881,7 @@ export const mockGetAccuracyRateByCategoryAPI = async (params: any): Promise<Api
   // 全問題の正解率データ
   const all_result = [
     {
-      count: BigInt(getRandomIntWithRange(50, 200)),
+      count: getRandomIntWithRange(50, 200),
       sum_clear: getRandomIntWithRange(20, 100),
       sum_fail: getRandomIntWithRange(10, 80),
       accuracy_rate: getRandomIntWithRange(0, 100)
@@ -875,9 +959,9 @@ export const mockDeleteAnswerLogOfQuizFileAPI = async (params: any): Promise<Api
 };
 
 export const mockDownloadQuizCsvAPI = async (params: any): Promise<ApiResult> => {
-  const { downloadQuizCsvApiRequest } = params;
+  const { downloadQuizCsvRequestData } = params;
 
-  if (!downloadQuizCsvApiRequest.file_num || downloadQuizCsvApiRequest.file_num === -1) {
+  if (!downloadQuizCsvRequestData.file_num || downloadQuizCsvRequestData.file_num === -1) {
     return {
       isSuccess: false,
       message: errorMessage(MESSAGES.ERROR.MSG00001)
@@ -1095,10 +1179,10 @@ export const mockSearchExampleAPI = async (params: any): Promise<ApiResult> => {
   };
 };
 
-export const mockSubmitAssociationExampleAPI = async (params: any): Promise<ApiResult> => {
-  const { submitAssociationExampleData } = params;
+export const mockChangeExampleAssociationAPI = async (params: any): Promise<ApiResult> => {
+  const { changeExampleAssociationData } = params;
 
-  if (!submitAssociationExampleData.wordName || submitAssociationExampleData.wordName === '') {
+  if (!changeExampleAssociationData.wordName || changeExampleAssociationData.wordName === '') {
     return {
       isSuccess: false,
       message: {
@@ -1109,7 +1193,7 @@ export const mockSubmitAssociationExampleAPI = async (params: any): Promise<ApiR
     };
   }
 
-  if (!submitAssociationExampleData.checkedIdList || submitAssociationExampleData.checkedIdList.length === 0) {
+  if (!changeExampleAssociationData.exampleIdList || changeExampleAssociationData.exampleIdList.length === 0) {
     return {
       isSuccess: false,
       message: {
@@ -1123,7 +1207,7 @@ export const mockSubmitAssociationExampleAPI = async (params: any): Promise<ApiR
   return {
     isSuccess: true,
     message: {
-      message: '処理が終了しました',
+      message: changeExampleAssociationData.isAssociation ? '例文を紐付けました' : '例文の紐付けを解除しました',
       messageColor: 'success.light',
       isDisplay: true
     }
@@ -1157,7 +1241,7 @@ export const mockAddSynonymAPI = async (params: any): Promise<ApiResult> => {
 export const mockEditEnglishWordSourceAPI = async (params: any): Promise<ApiResult> => {
   const { editWordSourceData } = params;
 
-  if (editWordSourceData.newSourceId === -1) {
+  if (editWordSourceData.sourceId === -1) {
     return {
       isSuccess: false,
       message: {
@@ -1181,7 +1265,7 @@ export const mockEditEnglishWordSourceAPI = async (params: any): Promise<ApiResu
 export const mockDeleteEnglishWordSourceAPI = async (params: any): Promise<ApiResult> => {
   const { deleteWordSourceData } = params;
 
-  if (!deleteWordSourceData.word_id || !deleteWordSourceData.source_id) {
+  if (!deleteWordSourceData.id) {
     return {
       isSuccess: false,
       message: {
@@ -1669,11 +1753,41 @@ export const mockSubmitExampleTestDataAPI = async (params: any): Promise<ApiResu
 
 // カテゴリ親子関係のモックデータ（メモリ上で管理）
 let categoryParentChildMockData: CategoryParentChildAPIResponseDto[] = [
-  { id: 1, parent_category_id: 100, parent_category_name: 'AWS', child_category_id: 101, child_category_name: 'コンピューティング' },
-  { id: 2, parent_category_id: 100, parent_category_name: 'AWS', child_category_id: 102, child_category_name: 'ストレージ' },
-  { id: 3, parent_category_id: 100, parent_category_name: 'AWS', child_category_id: 103, child_category_name: 'ネットワーク' },
-  { id: 4, parent_category_id: 200, parent_category_name: 'データベース', child_category_id: 201, child_category_name: '正規化' },
-  { id: 5, parent_category_id: 200, parent_category_name: 'データベース', child_category_id: 202, child_category_name: 'SQL' }
+  {
+    id: 1,
+    parent_category_id: 100,
+    parent_category_name: 'AWS',
+    child_category_id: 101,
+    child_category_name: 'コンピューティング'
+  },
+  {
+    id: 2,
+    parent_category_id: 100,
+    parent_category_name: 'AWS',
+    child_category_id: 102,
+    child_category_name: 'ストレージ'
+  },
+  {
+    id: 3,
+    parent_category_id: 100,
+    parent_category_name: 'AWS',
+    child_category_id: 103,
+    child_category_name: 'ネットワーク'
+  },
+  {
+    id: 4,
+    parent_category_id: 200,
+    parent_category_name: 'データベース',
+    child_category_id: 201,
+    child_category_name: '正規化'
+  },
+  {
+    id: 5,
+    parent_category_id: 200,
+    parent_category_name: 'データベース',
+    child_category_id: 202,
+    child_category_name: 'SQL'
+  }
 ];
 
 export const mockGetCategoryParentChildListAPI = async (params: any): Promise<ApiResult> => {
@@ -1769,7 +1883,12 @@ export const mockGetRecommendedCategoriesAPI = async (params: { file_num: number
   }
 
   const result: RecommendedCategoryDto[] = [
-    { category_name: 'ネットワーク', reason: 'neverAnswered', days_since_last_answered: null, recent_accuracy_rate: null },
+    {
+      category_name: 'ネットワーク',
+      reason: 'neverAnswered',
+      days_since_last_answered: null,
+      recent_accuracy_rate: null
+    },
     { category_name: '正規化', reason: 'notRecent', days_since_last_answered: 14, recent_accuracy_rate: null },
     { category_name: 'SQL', reason: 'lowAccuracy', days_since_last_answered: null, recent_accuracy_rate: 0.35 }
   ];

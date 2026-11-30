@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CardContent, CardHeader } from '@mui/material';
+import { SettingsCardItem } from '../settingsCardItem/SettingsCardItem';
 import dynamic from 'next/dynamic';
 import { Button } from '@/components/ui-elements/button/Button';
 import { PullDown } from '@/components/ui-elements/pullDown/PullDown';
@@ -85,18 +85,6 @@ export const CategoryParentChildSection = ({
   const toCategory = (value: number | string) => (value === -1 ? '' : String(value));
 
   const handleAdd = async () => {
-    if (fileNum === -1) {
-      setMessage({ message: 'エラー:問題ファイルを選択して下さい', messageColor: 'error', isDisplay: true });
-      return;
-    }
-    if (!parentCategory || !childCategory) {
-      setMessage({ message: 'エラー:親カテゴリと子カテゴリを選択して下さい', messageColor: 'error', isDisplay: true });
-      return;
-    }
-    if (parentCategory === childCategory) {
-      setMessage({ message: 'エラー:親カテゴリと子カテゴリに同じカテゴリは設定できません', messageColor: 'error', isDisplay: true });
-      return;
-    }
     setMessage({ message: '通信中...', messageColor: '#d3d3d3', isDisplay: true });
     const result = await addCategoryParentChildAPI({
       addCategoryParentChildData: {
@@ -124,8 +112,7 @@ export const CategoryParentChildSection = ({
 
   return (
     <>
-      <CardHeader subheader="ファイル選択" />
-      <CardContent>
+      <SettingsCardItem subheader="ファイル選択">
         <PullDown
           optionList={filelistoption}
           onChange={(e) => {
@@ -134,12 +121,11 @@ export const CategoryParentChildSection = ({
             setChildCategory('');
           }}
         />
-      </CardContent>
+      </SettingsCardItem>
 
       {fileNum !== -1 && (
         <>
-          <CardHeader subheader="親子関係追加" />
-          <CardContent className="flex items-center gap-2 flex-wrap">
+          <SettingsCardItem subheader="親子関係追加" className="flex items-center gap-2 flex-wrap">
             <PullDown
               label="親カテゴリ"
               searchable
@@ -155,16 +141,15 @@ export const CategoryParentChildSection = ({
               onChange={(e) => setChildCategory(toCategory(e.target.value))}
             />
             <Button label="追加" variant="contained" attr="after-inline" onClick={handleAdd} />
-          </CardContent>
+          </SettingsCardItem>
 
-          <CardHeader subheader="登録済み親子関係" />
-          <CardContent>
+          <SettingsCardItem subheader="登録済み親子関係">
             <CategoryTreeGraph
               parentChildList={parentChildList}
               categoryCounts={categoryCounts}
               onDelete={handleDelete}
             />
-          </CardContent>
+          </SettingsCardItem>
         </>
       )}
     </>
